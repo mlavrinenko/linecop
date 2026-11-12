@@ -139,13 +139,13 @@ impl ResolvedScope {
                 select: Select::Comment,
                 per: Per::Block,
                 gap: Some(Gap::Any),
-                message: "comment block is too long".to_owned(),
+                message: default_message(Per::Block).to_owned(),
             }),
             "comments" => Some(Self {
                 select: Select::Comment,
                 per: Per::File,
                 gap: None,
-                message: "too many comment lines".to_owned(),
+                message: default_message(Per::File).to_owned(),
             }),
             _ => None,
         }
@@ -153,7 +153,9 @@ impl ResolvedScope {
 
     /// This definition with `overrides` applied. A per-file scope carries no
     /// gap, even when it inherits one from a block-shaped built-in; a block
-    /// scope with no gap defaults to `any`.
+    /// scope with no gap defaults to `any`. The default message follows the
+    /// effective `per`, so a block scope moved to the whole file speaks of
+    /// comment lines rather than blocks.
     #[must_use]
     pub(crate) fn customized(self, over: Option<&Scope>) -> Self {
         let per = over.and_then(|scope| scope.per).unwrap_or(self.per);
@@ -165,14 +167,25 @@ impl ResolvedScope {
                     .unwrap_or(Gap::Any),
             ),
         };
+        let message = match over.and_then(|scope| scope.message.clone()) {
+            Some(message) => message,
+            None if per == self.per => self.message,
+            None => default_message(per).to_owned(),
+        };
         Self {
             select: over.and_then(|scope| scope.select).unwrap_or(self.select),
             per,
             gap,
-            message: over
-                .and_then(|scope| scope.message.clone())
-                .unwrap_or(self.message),
+            message,
         }
+    }
+}
+
+/// The message a scope reports when the config sets none.
+fn default_message(per: Per) -> &'static str {
+    match per {
+        Per::Block => "comment block is too long",
+        Per::File => "too many comment lines",
     }
 }
 

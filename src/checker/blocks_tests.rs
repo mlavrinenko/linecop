@@ -140,6 +140,31 @@ fn a_block_breaches_when_either_metric_is_over() {
 }
 
 #[test]
+fn both_metrics_can_breach_one_block() {
+    let dir = tempfile::tempdir().expect("tempdir");
+    let file = file_with_source(
+        dir.path(),
+        "main.rs",
+        "Rust",
+        "// 0123456789\nfn main() {}\n",
+    );
+    let config = with_comment(
+        make_config(&[], vec![], CountMode::Total),
+        "Rust",
+        Cap::new(Some(0), Some(5)),
+    );
+    let violations = check(&[file], &config, 100).expect("check");
+    let scopes = scope_gauges(&violations);
+    assert_eq!(scopes.len(), 1, "one gauge for the block");
+    let lines = scopes[0].lines.expect("line gauge");
+    assert_eq!((lines.count, lines.limit), (1, 0));
+    assert!(lines.breached);
+    let bytes = scopes[0].bytes.expect("byte gauge");
+    assert_eq!((bytes.count, bytes.limit), (13, 5));
+    assert!(bytes.breached);
+}
+
+#[test]
 fn two_breaching_blocks_report_two_gauges() {
     let dir = tempfile::tempdir().expect("tempdir");
     let file = file_with_source(
@@ -296,6 +321,7 @@ fn a_file_wide_comment_scope_aggregates_the_blocks() {
     let violations = check(&[file], &config, 100).expect("check");
     let scope = &scope_gauges(&violations)[0];
     assert_eq!((scope.start, scope.end), (None, None));
+    assert_eq!(scope.message, "too many comment lines");
     let gauge = scope.lines.expect("line gauge");
     assert_eq!((gauge.count, gauge.limit), (4, 3));
     assert!(gauge.breached);

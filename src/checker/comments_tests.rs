@@ -137,7 +137,11 @@ fn a_comments_cap_moved_to_blocks_is_rejected() {
     assert!(message.contains("per: block"), "{message}");
     assert!(message.contains("Rust"), "{message}");
     assert!(
-        message.contains("use the `comment` scope for blocks"),
+        message.contains("`comments` scope measures comment lines per file"),
+        "{message}"
+    );
+    assert!(
+        message.contains("`comment` scope measures blocks"),
         "{message}"
     );
 }

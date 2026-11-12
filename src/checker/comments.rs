@@ -31,9 +31,9 @@ pub(super) fn comment_gauges(
     };
     if scope.per != Per::File {
         bail!(
-            "{}: the `comments` scope resolves to `per: block` for the {:?} \
-             language, but this version enforces only per-file comment caps; \
-             use the `comment` scope for blocks",
+            "{}: the `comments` scope measures comment lines per file, but \
+             it resolves to `per: block` for the {:?} language; the \
+             `comment` scope measures blocks",
             file.path.display(),
             file.language,
         );

@@ -374,7 +374,10 @@ fn text_format_names_a_block_range_and_lines() {
         ),
         "{output}"
     );
-    assert!(output.contains("+7 comment lines over limit"), "{output}");
+    assert!(
+        output.contains("+7 comment-block lines over limit"),
+        "{output}"
+    );
 }
 
 #[test]
@@ -388,7 +391,7 @@ fn text_format_names_a_block_byte_cap() {
     let output = strip_ansi(&String::from_utf8(buf).expect("utf8"));
     assert!(
         output.contains(
-            "--- src/main.rs:3-3: comment 60 bytes (bytes: 40, +20 over; comment block is too long)"
+            "--- src/main.rs:3-3: comment 60 bytes (max_bytes: 40, +20 over; comment block is too long)"
         ),
         "{output}"
     );
@@ -445,9 +448,9 @@ fn json_format_carries_a_byte_only_block_with_its_own_threshold() {
     print(&mut buf, &violations, Format::Json).expect("print");
     let parsed: serde_json::Value = serde_json::from_slice(&buf).expect("valid json");
     let scope = &parsed[0]["scopes"][0];
-    assert_eq!(scope["count"], 60);
-    assert_eq!(scope["limit"], 40);
-    assert_eq!(scope["baseline-limit"], 40);
+    assert!(scope.get("count").is_none(), "{scope}");
+    assert!(scope.get("limit").is_none(), "{scope}");
+    assert!(scope.get("baseline-limit").is_none(), "{scope}");
     assert_eq!(scope["bytes"], 60);
     assert_eq!(scope["max_bytes"], 40);
     assert_eq!(scope["baseline-max-bytes"], 40);

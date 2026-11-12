@@ -128,7 +128,7 @@ fn scope_breaches(vv: &Violation) -> impl Iterator<Item = Breach<'_>> {
             gauge,
             scope: Some(&scope.scope),
             unit: "bytes",
-            cap: "bytes",
+            cap: "max_bytes",
             message: Some(&scope.message),
             range,
         });
@@ -148,14 +148,24 @@ fn total_over(violations: &[Violation], pick: fn(&Violation) -> Option<Gauge>) -
         .sum()
 }
 
-fn total_scope_over(violations: &[Violation], pick: fn(&ScopeGauge) -> Option<Gauge>) -> u64 {
+fn total_scope_over(
+    violations: &[Violation],
+    pick: fn(&ScopeGauge) -> Option<Gauge>,
+    keep: fn(&ScopeGauge) -> bool,
+) -> u64 {
     violations
         .iter()
         .flat_map(|vv| &vv.scopes)
+        .filter(|scope| keep(scope))
         .filter_map(pick)
         .filter(|gauge| gauge.breached)
         .map(|gauge| gauge.count.saturating_sub(gauge.limit))
         .sum()
+}
+
+/// Whether a scope gauge reports one comment block rather than a whole file.
+fn is_block_comment(scope: &ScopeGauge) -> bool {
+    scope.scope == "comment" && scope.start.is_some() && scope.end.is_some()
 }
 
 fn write_breach(writer: &mut dyn Write, path: &std::path::Path, breach: &Breach<'_>) -> Result<()> {
@@ -212,14 +222,25 @@ fn print_text(writer: &mut dyn Write, violations: &[Violation]) -> Result<()> {
         if bytes_over > 0 {
             writeln!(writer, "{STYLE_RED}+{bytes_over} bytes over limit.{reset}")?;
         }
-        let scope_lines_over = total_scope_over(violations, |scope| scope.lines);
-        if scope_lines_over > 0 {
+        let block_lines_over = total_scope_over(violations, |scope| scope.lines, is_block_comment);
+        if block_lines_over > 0 {
             writeln!(
                 writer,
-                "{STYLE_RED}+{scope_lines_over} comment lines over limit.{reset}"
+                "{STYLE_RED}+{block_lines_over} comment-block lines over limit.{reset}"
             )?;
         }
-        let scope_bytes_over = total_scope_over(violations, |scope| scope.bytes);
+        let comment_lines_over = total_scope_over(
+            violations,
+            |scope| scope.lines,
+            |scope| !is_block_comment(scope),
+        );
+        if comment_lines_over > 0 {
+            writeln!(
+                writer,
+                "{STYLE_RED}+{comment_lines_over} comment lines over limit.{reset}"
+            )?;
+        }
+        let scope_bytes_over = total_scope_over(violations, |scope| scope.bytes, is_block_comment);
         if scope_bytes_over > 0 {
             writeln!(
                 writer,
@@ -228,16 +249,6 @@ fn print_text(writer: &mut dyn Write, violations: &[Violation]) -> Result<()> {
         }
     }
     Ok(())
-}
-
-/// The gauge a scope entry reports as its primary measurement: the breached
-/// metric, else the line metric, else the byte metric.
-fn primary_gauge(scope: &ScopeGauge) -> Option<Gauge> {
-    match (scope.lines, scope.bytes) {
-        (Some(lines), Some(bytes)) if !lines.breached && bytes.breached => Some(bytes),
-        (Some(lines), _) => Some(lines),
-        (None, bytes) => bytes,
-    }
 }
 
 fn print_json(writer: &mut dyn Write, violations: &[Violation]) -> Result<()> {
@@ -255,20 +266,17 @@ fn print_json(writer: &mut dyn Write, violations: &[Violation]) -> Result<()> {
             scopes: vv
                 .scopes
                 .iter()
-                .map(|scope| {
-                    let primary = primary_gauge(scope);
-                    JsonScopeGauge {
-                        scope: scope.scope.clone(),
-                        start: scope.start,
-                        end: scope.end,
-                        count: primary.map(|gg| gg.count),
-                        limit: primary.map(|gg| gg.limit),
-                        baseline_limit: primary.map(|gg| gg.baseline_limit),
-                        bytes: scope.bytes.map(|gg| gg.count),
-                        max_bytes: scope.bytes.map(|gg| gg.limit),
-                        baseline_max_bytes: scope.bytes.map(|gg| gg.baseline_limit),
-                        message: scope.message.clone(),
-                    }
+                .map(|scope| JsonScopeGauge {
+                    scope: scope.scope.clone(),
+                    start: scope.start,
+                    end: scope.end,
+                    count: scope.lines.map(|gg| gg.count),
+                    limit: scope.lines.map(|gg| gg.limit),
+                    baseline_limit: scope.lines.map(|gg| gg.baseline_limit),
+                    bytes: scope.bytes.map(|gg| gg.count),
+                    max_bytes: scope.bytes.map(|gg| gg.limit),
+                    baseline_max_bytes: scope.bytes.map(|gg| gg.baseline_limit),
+                    message: scope.message.clone(),
                 })
                 .collect(),
         })

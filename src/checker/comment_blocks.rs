@@ -35,25 +35,29 @@ pub(super) fn block_gauges(
 
     let mut gauges = Vec::new();
     if scope.per == Per::File {
+        // Config validation rejects a byte cap on a per-file scope, so the
+        // aggregate measures lines only.
+        let Some(limit) = cap.lines else {
+            return Ok(gauges);
+        };
         let lines = blocks.iter().map(|block| block.lines).sum();
-        let bytes = blocks.iter().map(|block| block.bytes).sum();
+        push(
+            &mut gauges,
+            &scope,
+            Cap::lines(limit),
+            baseline,
+            (lines, 0, None, None),
+        );
+        return Ok(gauges);
+    }
+    for block in blocks {
         push(
             &mut gauges,
             &scope,
             cap,
             baseline,
-            (lines, bytes, None, None),
+            (block.lines, block.bytes, Some(block.start), Some(block.end)),
         );
-    } else {
-        for block in blocks {
-            push(
-                &mut gauges,
-                &scope,
-                cap,
-                baseline,
-                (block.lines, block.bytes, Some(block.start), Some(block.end)),
-            );
-        }
     }
     Ok(gauges)
 }

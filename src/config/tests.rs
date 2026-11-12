@@ -367,6 +367,7 @@ fn a_scope_may_move_to_the_whole_file_without_a_gap() {
     let comment = config.scope("comment").expect("comment");
     assert_eq!(comment.per, Per::File);
     assert_eq!(comment.gap, None);
+    assert_eq!(comment.message, "too many comment lines");
 }
 
 #[test]
@@ -377,6 +378,7 @@ fn a_scope_moved_to_blocks_defaults_to_gap_any() {
     let comments = config.scope("comments").expect("comments");
     assert_eq!(comments.per, Per::Block);
     assert_eq!(comments.gap, Some(Gap::Any));
+    assert_eq!(comments.message, "comment block is too long");
 }
 
 #[test]

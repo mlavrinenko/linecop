@@ -52,7 +52,7 @@ fn a_long_block_reports_its_range_and_message() {
         out.contains("comment 4 lines (limit: 2, +2 over; comment block is too long)"),
         "{out}"
     );
-    assert!(out.contains("+2 comment lines over limit"), "{out}");
+    assert!(out.contains("+2 comment-block lines over limit"), "{out}");
 }
 
 #[test]
@@ -68,7 +68,7 @@ fn a_long_single_line_comment_breaches_a_byte_cap() {
     let out = stdout(&output);
     assert!(out.contains("main.rs:1-1"), "{out}");
     assert!(
-        out.contains("comment 34 bytes (bytes: 10, +24 over"),
+        out.contains("comment 34 bytes (max_bytes: 10, +24 over"),
         "{out}"
     );
     assert!(out.contains("comment block is too long"), "{out}");
@@ -235,7 +235,7 @@ fn baseline_applies_to_block_byte_caps() {
     .code(1);
     let out = stdout(&output);
     assert!(
-        out.contains("comment 13 bytes (bytes: 16, 81% of limit"),
+        out.contains("comment 13 bytes (max_bytes: 16, 81% of limit"),
         "{out}"
     );
 }
@@ -251,11 +251,134 @@ fn baseline_json_carries_the_block_byte_threshold() {
     let parsed: serde_json::Value =
         serde_json::from_slice(&output.get_output().stdout).expect("valid json");
     let scope = &parsed[0]["scopes"][0];
-    assert_eq!(scope["count"], 13);
-    assert_eq!(scope["limit"], 16);
-    assert_eq!(scope["baseline-limit"], 12);
+    assert!(scope.get("count").is_none(), "{scope}");
+    assert!(scope.get("limit").is_none(), "{scope}");
+    assert!(scope.get("baseline-limit").is_none(), "{scope}");
+    assert_eq!(scope["bytes"], 13);
+    assert_eq!(scope["max_bytes"], 16);
+    assert_eq!(scope["baseline-max-bytes"], 12);
     assert_eq!(scope["start"], 1);
     assert_eq!(scope["end"], 1);
+}
+
+#[test]
+fn json_carries_every_breaching_block() {
+    let output = run_args(
+        "limits:\n  Rust:\n    comment: 1\n",
+        &[(
+            "main.rs",
+            "// one\n// two\nfn a() {}\n// three\n// four\nfn b() {}\n",
+        )],
+        &["--format", "json"],
+    )
+    .code(1);
+    let parsed: serde_json::Value =
+        serde_json::from_slice(&output.get_output().stdout).expect("valid json");
+    let scopes = parsed[0]["scopes"].as_array().expect("scopes array");
+    assert_eq!(scopes.len(), 2, "{parsed}");
+    assert_eq!(scopes[0]["start"], 1);
+    assert_eq!(scopes[0]["end"], 2);
+    assert_eq!(scopes[0]["count"], 2);
+    assert_eq!(scopes[0]["limit"], 1);
+    assert_eq!(scopes[1]["start"], 4);
+    assert_eq!(scopes[1]["end"], 5);
+    assert_eq!(scopes[1]["count"], 2);
+    assert_eq!(scopes[1]["limit"], 1);
+}
+
+#[test]
+fn a_block_can_breach_lines_and_bytes_at_once() {
+    let config = "limits:\n  Rust:\n    comment:\n      lines: 2\n      bytes: 10\n";
+    let output = run(config, &[("main.rs", FOUR_LINE_BLOCK)]).code(1);
+    let out = stdout(&output);
+    assert!(
+        out.contains("main.rs:1-4: comment 4 lines (limit: 2, +2 over"),
+        "{out}"
+    );
+    assert!(
+        out.contains("main.rs:1-4: comment 27 bytes (max_bytes: 10, +17 over"),
+        "{out}"
+    );
+    assert_eq!(
+        out.matches("main.rs:1-4").count(),
+        2,
+        "one text line per breached metric: {out}"
+    );
+    assert!(out.contains("+2 comment-block lines over limit"), "{out}");
+    assert!(out.contains("+17 comment bytes over limit"), "{out}");
+
+    let output = run_args(
+        config,
+        &[("main.rs", FOUR_LINE_BLOCK)],
+        &["--format", "json"],
+    )
+    .code(1);
+    let parsed: serde_json::Value =
+        serde_json::from_slice(&output.get_output().stdout).expect("valid json");
+    let scope = &parsed[0]["scopes"][0];
+    assert_eq!(scope["start"], 1);
+    assert_eq!(scope["end"], 4);
+    assert_eq!(scope["count"], 4);
+    assert_eq!(scope["limit"], 2);
+    assert_eq!(scope["baseline-limit"], 2);
+    assert_eq!(scope["bytes"], 27);
+    assert_eq!(scope["max_bytes"], 10);
+    assert_eq!(scope["baseline-max-bytes"], 10);
+}
+
+#[test]
+fn a_per_file_comment_scope_reports_no_range() {
+    let config = "limits:\n  Rust:\n    comment: 2\nscopes:\n  comment:\n    per: file\n";
+    let output = run(config, &[("main.rs", FOUR_LINE_BLOCK)]).code(1);
+    let out = stdout(&output);
+    assert!(
+        out.contains("main.rs: comment 4 lines (limit: 2, +2 over; too many comment lines)"),
+        "{out}"
+    );
+    assert!(!out.contains("main.rs:1-4"), "{out}");
+    assert!(out.contains("+2 comment lines over limit"), "{out}");
+    assert!(!out.contains("comment-block lines over limit"), "{out}");
+}
+
+#[test]
+fn json_keeps_a_per_file_comment_scope_range_out() {
+    let config = "limits:\n  Rust:\n    comment: 2\nscopes:\n  comment:\n    per: file\n";
+    let output = run_args(
+        config,
+        &[("main.rs", FOUR_LINE_BLOCK)],
+        &["--format", "json"],
+    )
+    .code(1);
+    let parsed: serde_json::Value =
+        serde_json::from_slice(&output.get_output().stdout).expect("valid json");
+    let scope = &parsed[0]["scopes"][0];
+    assert!(scope.get("start").is_none(), "{scope}");
+    assert!(scope.get("end").is_none(), "{scope}");
+    assert_eq!(scope["count"], 4);
+    assert_eq!(scope["limit"], 2);
+    assert_eq!(scope["baseline-limit"], 2);
+    assert_eq!(scope["message"], "too many comment lines");
+}
+
+#[test]
+fn block_and_total_scopes_summarize_separately() {
+    let output = run(
+        "limits:\n  Rust:\n    comment: 1\n    comments: 2\n",
+        &[("main.rs", "// one\n// two\n// three\nfn main() {}\n")],
+    )
+    .code(1);
+    let out = stdout(&output);
+    assert!(
+        out.contains("comment 3 lines (limit: 1, +2 over; comment block is too long)"),
+        "{out}"
+    );
+    assert!(
+        out.contains("comments 3 lines (limit: 2, +1 over; too many comment lines)"),
+        "{out}"
+    );
+    assert!(out.contains("+2 comment-block lines over limit"), "{out}");
+    assert!(out.contains("+1 comment lines over limit"), "{out}");
+    assert!(!out.contains("+3 comment"), "{out}");
 }
 
 #[test]
