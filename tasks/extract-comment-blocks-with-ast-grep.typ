@@ -3,7 +3,7 @@
 #show: task.with(
   title: "Extract comment blocks with ast-grep",
   kind: "feat",
-  status: wip(2026, 11, 13),
+  status: done(2026, 11, 13),
   difficulty: 6,
   links: parent("cap-comment-blocks-and-total-comments.typ")
     + depends-on("add-scope-keyed-caps-to-limits-and-overrides.typ"),
