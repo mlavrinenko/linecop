@@ -443,3 +443,13 @@ fn a_block_comment_scope_accepts_a_byte_cap() {
     let yaml = "limits:\n  Rust:\n    comment:\n      bytes: 100\n";
     load_yaml(yaml).expect("comment is a block scope, so bytes are allowed");
 }
+
+#[test]
+fn a_comment_cap_needs_a_comment_grammar() {
+    for language in ["JSON", "Markdown"] {
+        let yaml = format!("limits:\n  {language}:\n    comment: 2\n");
+        let err = error(&yaml);
+        assert!(err.contains(language), "{err}");
+        assert!(err.contains(&format!("limits.{language}.comment")), "{err}");
+    }
+}

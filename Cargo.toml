@@ -2,7 +2,7 @@
 name = "linecop"
 version = "0.8.1"
 edition = "2024"
-rust-version = "1.85"
+rust-version = "1.90"
 description = "Patrols your code base to enforce line count limits."
 repository = "https://github.com/mlavrinenko/linecop"
 license = "MIT"
@@ -20,6 +20,8 @@ path = "src/main.rs"
 
 [dependencies]
 anyhow = "1"
+ast-grep-core = "0.51"
+ast-grep-language = "0.51"
 clap = { version = "4", features = ["derive", "color"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"

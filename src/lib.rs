@@ -1,4 +1,5 @@
 pub mod checker;
+pub mod comment;
 pub mod config;
 pub mod counter;
 pub mod discovery;

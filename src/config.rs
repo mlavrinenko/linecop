@@ -213,12 +213,12 @@ fn validate_limits(config: &Config) -> Result<()> {
         };
         let location = format!("limits.{key}");
         validate_caps(config, caps, &location)?;
-        let caps = [
+        let entries = [
             ("file", &caps.file),
             ("comment", &caps.comment),
             ("comments", &caps.comments),
         ];
-        for (scope, cap) in caps {
+        for (scope, cap) in entries {
             if cap.is_none() || !language.is_literate() {
                 continue;
             }
@@ -229,6 +229,9 @@ fn validate_limits(config: &Config) -> Result<()> {
                      tokei counts its prose as comments"
                 );
             }
+        }
+        if caps.comment.is_some() {
+            crate::comment::require(language.name(), &format!("{location}.comment"))?;
         }
     }
     Ok(())
