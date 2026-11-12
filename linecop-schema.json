@@ -25,12 +25,101 @@
       "default": false
     },
     "limits": {
-      "description": "Per-language line limits. Keys are tokei language names (e.g. \"Rust\", \"Python\").",
+      "description": "Per-language caps. Keys are tokei language names (e.g. \"Rust\", \"Python\").\nA scalar is the `file` line cap; a map names `file`, `comment` and\n`comments`.",
       "type": "object",
       "additionalProperties": {
-        "type": "integer",
-        "format": "uint64",
-        "minimum": 0
+        "oneOf": [
+          {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          {
+            "type": "object",
+            "properties": {
+              "comment": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "bytes": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "lines": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      }
+                    },
+                    "additionalProperties": false,
+                    "minProperties": 1
+                  }
+                ]
+              },
+              "comments": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "bytes": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "lines": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      }
+                    },
+                    "additionalProperties": false,
+                    "minProperties": 1
+                  }
+                ]
+              },
+              "file": {
+                "oneOf": [
+                  {
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "bytes": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "lines": {
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      }
+                    },
+                    "additionalProperties": false,
+                    "minProperties": 1
+                  }
+                ]
+              }
+            },
+            "additionalProperties": false,
+            "minProperties": 1
+          }
+        ]
       },
       "propertyNames": {
         "enum": [
@@ -381,6 +470,14 @@
         "null"
       ],
       "default": null
+    },
+    "scopes": {
+      "description": "Scope definitions. The built-in `comment` and `comments` scopes exist\nwithout this key; an entry customizes one.",
+      "type": "object",
+      "additionalProperties": {
+        "$ref": "#/$defs/Scope"
+      },
+      "default": {}
     }
   },
   "additionalProperties": false,
@@ -412,13 +509,118 @@
       "description": "A per-path override rule.",
       "type": "object",
       "properties": {
+        "comment": {
+          "description": "Cap on one comment block.",
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "bytes": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    },
+                    "lines": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false,
+                  "minProperties": 1
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "comments": {
+          "description": "Cap on comment lines in the whole file. Lines only in v1.",
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "bytes": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    },
+                    "lines": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false,
+                  "minProperties": 1
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "exclude": {
           "description": "If true, matched files are excluded from checking.",
           "type": "boolean",
           "default": false
         },
+        "file": {
+          "description": "Cap on the whole file. A field it leaves unset keeps the language's\n`file` cap.",
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "bytes": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    },
+                    "lines": {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    }
+                  },
+                  "additionalProperties": false,
+                  "minProperties": 1
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
         "limit": {
-          "description": "Custom line limit for matched files.",
+          "description": "Custom line limit for matched files. An alias for `file.lines`; setting\nboth is an error.",
           "type": [
             "integer",
             "null"
@@ -428,7 +630,7 @@
           "minimum": 0
         },
         "max_bytes": {
-          "description": "Byte cap for matched files, checked beside the line limit. Catches a\nfile whose lines are paragraphs: it grows in bytes, not in lines.",
+          "description": "Byte cap for matched files, checked beside the line limit. An alias for\n`file.bytes`; setting both is an error.",
           "type": [
             "integer",
             "null"
@@ -445,6 +647,92 @@
       "additionalProperties": false,
       "required": [
         "pattern"
+      ]
+    },
+    "Per": {
+      "description": "What a scope measures.",
+      "oneOf": [
+        {
+          "description": "Each block separately.",
+          "type": "string",
+          "const": "block"
+        },
+        {
+          "description": "The whole file.",
+          "type": "string",
+          "const": "file"
+        }
+      ]
+    },
+    "Scope": {
+      "description": "A `scopes` entry: an unset key keeps the built-in scope's value.",
+      "type": "object",
+      "properties": {
+        "gap": {
+          "description": "Blank lines allowed between merged comment nodes. Block scopes only.",
+          "anyOf": [
+            {
+              "oneOf": [
+                {
+                  "type": "string",
+                  "const": "any"
+                },
+                {
+                  "type": "integer",
+                  "format": "uint64",
+                  "minimum": 0
+                }
+              ]
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "message": {
+          "description": "Message reported when the scope breaches.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "per": {
+          "description": "Whether the cap measures each block or the whole file.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Per"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        },
+        "select": {
+          "description": "What to select; only `comment` is built in.",
+          "anyOf": [
+            {
+              "$ref": "#/$defs/Select"
+            },
+            {
+              "type": "null"
+            }
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false
+    },
+    "Select": {
+      "description": "What a scope selects.",
+      "oneOf": [
+        {
+          "description": "Comment nodes.",
+          "type": "string",
+          "const": "comment"
+        }
       ]
     }
   }

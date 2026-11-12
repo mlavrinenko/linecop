@@ -3,7 +3,7 @@
 #show: task.with(
   title: "Add scope-keyed caps to limits and overrides",
   kind: "feat",
-  status: proposed(2026, 11, 12),
+  status: wip(2026, 11, 13),
   difficulty: 5,
   links: parent("cap-comment-blocks-and-total-comments.typ"),
 )

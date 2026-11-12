@@ -3,9 +3,10 @@ use schemars::SchemaGenerator;
 use schemars::schema_for;
 
 /// Builds a JSON Schema for the `limits` map whose keys are constrained
-/// to the set of language names known to tokei.
+/// to the set of language names known to tokei and whose values are either a
+/// scalar line cap or a scope map.
 pub(crate) fn language_limits_schema(generator: &mut SchemaGenerator) -> schemars::Schema {
-    let value_schema = generator.subschema_for::<u64>();
+    let value_schema = generator.subschema_for::<crate::config::ScopeCaps>();
 
     let names: Vec<serde_json::Value> = tokei::LanguageType::list()
         .iter()
@@ -71,6 +72,41 @@ mod tests {
         let parsed: serde_json::Value = serde_json::from_str(&output).expect("valid json");
         let props = parsed.get("properties").expect("properties");
         assert!(props.get("include_hidden").is_some());
+    }
+
+    #[test]
+    fn schema_has_scopes_property() {
+        let output = generate().expect("generate");
+        let parsed: serde_json::Value = serde_json::from_str(&output).expect("valid json");
+        let props = parsed.get("properties").expect("properties");
+        assert!(props.get("scopes").is_some());
+    }
+
+    #[test]
+    fn limits_value_accepts_a_scalar_or_a_scope_map() {
+        let output = generate().expect("generate");
+        let parsed: serde_json::Value = serde_json::from_str(&output).expect("valid json");
+        let variants = parsed
+            .pointer("/properties/limits/additionalProperties/oneOf")
+            .expect("limits value variants")
+            .as_array()
+            .expect("array");
+        assert_eq!(variants.len(), 2, "a scalar or a scope map");
+        let map = variants.get(1).expect("scope map variant");
+        for name in ["file", "comment", "comments"] {
+            let pointer = format!("/properties/{name}");
+            assert!(map.pointer(&pointer).is_some(), "{name} scope key");
+        }
+    }
+
+    #[test]
+    fn override_schema_names_each_scope() {
+        let output = generate().expect("generate");
+        let parsed: serde_json::Value = serde_json::from_str(&output).expect("valid json");
+        for name in ["file", "comment", "comments"] {
+            let pointer = format!("/$defs/Override/properties/{name}");
+            assert!(parsed.pointer(&pointer).is_some(), "{name} scope key");
+        }
     }
 
     #[test]

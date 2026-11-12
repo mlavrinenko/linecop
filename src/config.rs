@@ -7,6 +7,14 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 use tokei::LanguageType;
 
+mod cap;
+mod scope;
+#[cfg(test)]
+mod tests;
+
+pub use cap::{Cap, ScopeCaps};
+pub use scope::{Gap, Per, ResolvedScope, Scope, Select};
+
 /// The default line limit applied to all languages when no config file is found.
 pub const DEFAULT_LIMIT: u64 = 500;
 
@@ -32,16 +40,44 @@ pub struct Override {
     /// pattern without a slash matches at any depth. `!` negation is not
     /// supported.
     pub pattern: String,
-    /// Custom line limit for matched files.
+    /// Custom line limit for matched files. An alias for `file.lines`; setting
+    /// both is an error.
     #[serde(default)]
     pub limit: Option<u64>,
-    /// Byte cap for matched files, checked beside the line limit. Catches a
-    /// file whose lines are paragraphs: it grows in bytes, not in lines.
+    /// Byte cap for matched files, checked beside the line limit. An alias for
+    /// `file.bytes`; setting both is an error.
     #[serde(default)]
     pub max_bytes: Option<u64>,
+    /// Cap on the whole file. A field it leaves unset keeps the language's
+    /// `file` cap.
+    #[serde(default)]
+    pub file: Option<Cap>,
+    /// Cap on one comment block.
+    #[serde(default)]
+    pub comment: Option<Cap>,
+    /// Cap on comment lines in the whole file. Lines only in v1.
+    #[serde(default)]
+    pub comments: Option<Cap>,
     /// If true, matched files are excluded from checking.
     #[serde(default)]
     pub exclude: bool,
+}
+
+impl Override {
+    /// The `file` cap with the scalar aliases folded in.
+    #[must_use]
+    pub fn file_cap(&self) -> Cap {
+        let aliases = Cap::new(self.limit, self.max_bytes);
+        self.file.unwrap_or_default().overlay(aliases)
+    }
+
+    /// Whether the override caps any scope, excluding `exclude` alone.
+    #[must_use]
+    pub fn has_any_cap(&self) -> bool {
+        !self.file_cap().is_empty()
+            || self.comment.is_some_and(|cap| !cap.is_empty())
+            || self.comments.is_some_and(|cap| !cap.is_empty())
+    }
 }
 
 /// Returns the default set of directories to exclude from scanning.
@@ -62,9 +98,15 @@ pub struct Config {
     /// What to count: "total" (default), "code", "code-comments".
     #[serde(default)]
     pub count_mode: CountMode,
-    /// Per-language line limits. Keys are tokei language names (e.g. "Rust", "Python").
+    /// Per-language caps. Keys are tokei language names (e.g. "Rust", "Python").
+    /// A scalar is the `file` line cap; a map names `file`, `comment` and
+    /// `comments`.
     #[schemars(schema_with = "crate::schema::language_limits_schema")]
-    pub limits: BTreeMap<String, u64>,
+    pub limits: BTreeMap<String, ScopeCaps>,
+    /// Scope definitions. The built-in `comment` and `comments` scopes exist
+    /// without this key; an entry customizes one.
+    #[serde(default)]
+    pub scopes: BTreeMap<String, Scope>,
     /// Per-path overrides applied in order.
     #[serde(default)]
     pub overrides: Vec<Override>,
@@ -97,11 +139,23 @@ impl Config {
             root: None,
             count_mode: CountMode::default(),
             limits: BTreeMap::new(),
+            scopes: BTreeMap::new(),
             overrides: Vec::new(),
             exclude_dirs: default_exclude_dirs(),
             include_hidden: false,
             default_limit: Some(DEFAULT_LIMIT),
             base_dir: None,
+        }
+    }
+
+    /// The file cap a language starts from. `default_limit` fills in only when
+    /// `limits` has no key for the language: a key that sets another scope
+    /// does not inherit the fallback file cap.
+    #[must_use]
+    pub fn base_file_cap(&self, language: &str) -> Cap {
+        match self.limits.get(language) {
+            Some(caps) => caps.file.unwrap_or_default(),
+            None => Cap::new(self.default_limit, None),
         }
     }
 }
@@ -111,7 +165,8 @@ impl Config {
 /// # Errors
 ///
 /// Returns an error if the file cannot be read, parsed, or contains invalid
-/// language names or override rules, or if its `root` is no directory.
+/// language names, scope caps or override rules, or if its `root` is no
+/// directory.
 pub fn load(path: &Path) -> Result<Config> {
     let contents = std::fs::read_to_string(path)
         .with_context(|| format!("failed to read config file: {}", path.display()))?;
@@ -136,34 +191,105 @@ pub fn load(path: &Path) -> Result<Config> {
     Ok(config)
 }
 
-/// Validates that all language names are recognized by tokei and that
-/// overrides set a limit, a byte cap or exclude.
+/// Validates the language names, scope caps and override rules.
 ///
 /// # Errors
 ///
-/// Returns an error if a language name is unknown or an override sets none
-/// of `limit`, `max_bytes` and `exclude`.
+/// Returns an error for an unknown language or scope, an empty cap, a byte cap
+/// on `comments`, a `comments` cap on a literate language, an unknown override
+/// scope, a `gap` on a per-file scope, an alias that conflicts with its
+/// `file` field, or an override that sets no cap and no `exclude`.
 pub fn validate(config: &Config) -> Result<()> {
-    for lang_name in config.limits.keys() {
-        if lang_name.parse::<LanguageType>().is_err() {
-            bail!("unknown language in limits: {lang_name:?}");
-        }
-    }
-    for (idx, ovr) in config.overrides.iter().enumerate() {
-        if ovr.limit.is_none() && ovr.max_bytes.is_none() && !ovr.exclude {
+    validate_limits(config)?;
+    validate_scopes(config)?;
+    validate_overrides(config)
+}
+
+fn validate_limits(config: &Config) -> Result<()> {
+    for (key, caps) in &config.limits {
+        let Ok(language) = key.parse::<LanguageType>() else {
+            bail!("unknown language in limits: {key:?}");
+        };
+        let location = format!("limits.{key}");
+        validate_caps(caps, &location)?;
+        if caps.comments.is_some() && language.is_literate() {
             bail!(
-                "override #{} (pattern {:?}) must set `limit`, `max_bytes` or `exclude: true`",
-                idx + 1,
-                ovr.pattern
+                "{location}: `comments` is not supported for the literate \
+                 language {key:?}; tokei counts its prose as comments"
             );
         }
-        compile_pattern(&ovr.pattern).with_context(|| {
-            format!(
-                "invalid pattern in override #{}: {:?}",
-                idx + 1,
-                ovr.pattern
-            )
-        })?;
+    }
+    Ok(())
+}
+
+fn validate_scopes(config: &Config) -> Result<()> {
+    for (name, over) in &config.scopes {
+        let Some(scope) = config.scope(name) else {
+            bail!(
+                "unknown scope in `scopes`: {name:?}; the built-ins are \
+                 `comment` and `comments`"
+            );
+        };
+        if scope.per == Per::File && over.gap.is_some() {
+            bail!(
+                "scope {name:?}: `gap` applies only to block scopes, but it \
+                 measures per file"
+            );
+        }
+    }
+    Ok(())
+}
+
+fn validate_overrides(config: &Config) -> Result<()> {
+    for (idx, ovr) in config.overrides.iter().enumerate() {
+        let location = format!("override #{} (pattern {:?})", idx + 1, ovr.pattern);
+        if ovr.limit.is_some() && ovr.file.and_then(|cap| cap.lines).is_some() {
+            bail!("{location}: `limit` is an alias for `file.lines`, so set only one");
+        }
+        if ovr.max_bytes.is_some() && ovr.file.and_then(|cap| cap.bytes).is_some() {
+            bail!("{location}: `max_bytes` is an alias for `file.bytes`, so set only one");
+        }
+        let caps = [
+            ("file", &ovr.file),
+            ("comment", &ovr.comment),
+            ("comments", &ovr.comments),
+        ];
+        for (scope, cap) in caps {
+            if let Some(cap) = cap {
+                validate_cap(scope, *cap, &location)?;
+            }
+        }
+        if !ovr.has_any_cap() && !ovr.exclude {
+            bail!("{location} must set a cap or `exclude: true`");
+        }
+        compile_pattern(&ovr.pattern).with_context(|| format!("invalid pattern in {location}"))?;
+    }
+    Ok(())
+}
+
+fn validate_caps(caps: &ScopeCaps, location: &str) -> Result<()> {
+    if caps.is_empty() {
+        bail!("{location} sets no scope cap; use `file`, `comment` or `comments`");
+    }
+    let caps = [
+        ("file", &caps.file),
+        ("comment", &caps.comment),
+        ("comments", &caps.comments),
+    ];
+    for (scope, cap) in caps {
+        if let Some(cap) = cap {
+            validate_cap(scope, *cap, location)?;
+        }
+    }
+    Ok(())
+}
+
+fn validate_cap(scope: &str, cap: Cap, location: &str) -> Result<()> {
+    if cap.is_empty() {
+        bail!("{location}: `{scope}` sets neither `lines` nor `bytes`");
+    }
+    if scope == "comments" && cap.bytes.is_some() {
+        bail!("{location}: `comments` caps lines only in v1, so `bytes` is not supported");
     }
     Ok(())
 }
@@ -176,14 +302,16 @@ pub fn validate(config: &Config) -> Result<()> {
 ///
 /// Returns an error for a key tokei does not know, or for two keys that
 /// name one language.
-pub fn canonical_limits(limits: &BTreeMap<String, u64>) -> Result<BTreeMap<String, u64>> {
+pub fn canonical_limits(
+    limits: &BTreeMap<String, ScopeCaps>,
+) -> Result<BTreeMap<String, ScopeCaps>> {
     let mut canonical = BTreeMap::new();
-    for (key, limit) in limits {
+    for (key, caps) in limits {
         let Ok(language) = key.parse::<LanguageType>() else {
             bail!("unknown language in limits: {key:?}");
         };
         if canonical
-            .insert(language.name().to_owned(), *limit)
+            .insert(language.name().to_owned(), caps.clone())
             .is_some()
         {
             bail!("limits name {} twice, once as {key:?}", language.name());
@@ -214,206 +342,4 @@ pub fn compile_pattern(pattern: &str) -> Result<Gitignore> {
         bail!("matches nothing: empty, or a `#` comment");
     }
     Ok(matcher)
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{Config, CountMode, Override, load, validate};
-    use std::io::Write;
-    use std::path::PathBuf;
-
-    #[test]
-    fn parse_valid_config() {
-        let yaml = r#"
-count_mode: code
-limits:
-  Rust: 500
-  Markdown: 200
-overrides:
-  - pattern: "RESEARCH.md"
-    exclude: true
-  - pattern: "src/generated_*.rs"
-    limit: 1000
-"#;
-        let config: Config = serde_yml::from_str(yaml).expect("parse");
-        assert_eq!(config.count_mode, CountMode::Code);
-        assert_eq!(config.limits.len(), 2);
-        assert_eq!(config.overrides.len(), 2);
-        validate(&config).expect("valid");
-    }
-
-    #[test]
-    fn parse_minimal_config() {
-        let yaml = "limits:\n  Rust: 500\n";
-        let config: Config = serde_yml::from_str(yaml).expect("parse");
-        assert_eq!(config.count_mode, CountMode::Total);
-        assert!(config.overrides.is_empty());
-        validate(&config).expect("valid");
-    }
-
-    #[test]
-    fn unknown_language_rejected() {
-        let yaml = "limits:\n  FakeLang: 100\n";
-        let config: Config = serde_yml::from_str(yaml).expect("parse");
-        let err = validate(&config).expect_err("should reject unknown language");
-        assert!(err.to_string().contains("unknown language"));
-    }
-
-    #[test]
-    fn override_without_limit_or_exclude_rejected() {
-        let yaml = r#"
-limits:
-  Rust: 500
-overrides:
-  - pattern: "*.rs"
-"#;
-        let config: Config = serde_yml::from_str(yaml).expect("parse");
-        let err = validate(&config).expect_err("should reject override without limit or exclude");
-        assert!(
-            err.to_string()
-                .contains("must set `limit`, `max_bytes` or `exclude: true`")
-        );
-    }
-
-    #[test]
-    fn override_with_only_max_bytes_accepted() {
-        let yaml = r#"
-limits:
-  Markdown: 200
-overrides:
-  - pattern: "./CONTRIBUTING.md"
-    max_bytes: 14000
-"#;
-        let config: Config = serde_yml::from_str(yaml).expect("parse");
-        let ovr = config.overrides.first().expect("override");
-        assert_eq!(ovr.max_bytes, Some(14000));
-        validate(&config).expect("valid");
-    }
-
-    #[test]
-    fn invalid_glob_pattern_rejected() {
-        let yaml = r#"
-limits:
-  Rust: 500
-overrides:
-  - pattern: "[z-a]"
-    exclude: true
-"#;
-        let config: Config = serde_yml::from_str(yaml).expect("parse");
-        let err = validate(&config).expect_err("should reject invalid glob");
-        assert!(err.to_string().contains("invalid pattern"));
-    }
-
-    #[test]
-    fn deny_unknown_fields() {
-        let yaml = "limits:\n  Rust: 500\nunknown_field: true\n";
-        let result = serde_yml::from_str::<Config>(yaml);
-        assert!(result.is_err());
-    }
-
-    #[test]
-    fn load_from_file() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(".linecop.yaml");
-        let mut file = std::fs::File::create(&path).expect("create");
-        write!(file, "limits:\n  Rust: 500\n").expect("write");
-        let config = load(&path).expect("load");
-        assert_eq!(config.limits.get("Rust").copied(), Some(500));
-    }
-
-    #[test]
-    fn load_missing_file() {
-        let result = load(std::path::Path::new("/nonexistent/.linecop.yaml"));
-        assert!(result.is_err());
-    }
-
-    /// The `base_dir` of a `.config/linecop.yaml` holding `head`, and the
-    /// canonical repo directory above it.
-    fn base_dir_under_dot_config(head: &str) -> (Option<PathBuf>, PathBuf) {
-        let dir = tempfile::tempdir().expect("tempdir");
-        let path = dir.path().join(".config/linecop.yaml");
-        std::fs::create_dir(dir.path().join(".config")).expect("mkdir");
-        std::fs::write(&path, format!("{head}limits:\n  Rust: 500\n")).expect("write");
-        let config = load(&path).expect("load");
-        (config.base_dir, dir.path().canonicalize().expect("canon"))
-    }
-
-    #[test]
-    fn load_without_root_anchors_at_the_config_directory() {
-        let (base, repo) = base_dir_under_dot_config("");
-        assert_eq!(base, Some(repo.join(".config")));
-    }
-
-    #[test]
-    fn load_resolves_root_from_the_config_directory() {
-        let (base, repo) = base_dir_under_dot_config("root: ..\n");
-        assert_eq!(base, Some(repo));
-    }
-
-    #[test]
-    fn fallback_config_has_default_limit() {
-        let cfg = Config::fallback();
-        assert!(cfg.limits.is_empty());
-        assert_eq!(cfg.default_limit, Some(super::DEFAULT_LIMIT));
-    }
-
-    #[test]
-    fn count_mode_default_is_total() {
-        let yaml = "limits:\n  Rust: 500\n";
-        let config: Config = serde_yml::from_str(yaml).expect("parse");
-        assert_eq!(config.count_mode, CountMode::Total);
-    }
-
-    #[test]
-    fn count_mode_code_comments() {
-        let yaml = "count_mode: code-comments\nlimits:\n  Rust: 500\n";
-        let config: Config = serde_yml::from_str(yaml).expect("parse");
-        assert_eq!(config.count_mode, CountMode::CodeComments);
-    }
-
-    #[test]
-    fn exclude_dirs_defaults_to_target() {
-        let yaml = "limits:\n  Rust: 500\n";
-        let config: Config = serde_yml::from_str(yaml).expect("parse");
-        assert_eq!(config.exclude_dirs, vec!["target"]);
-    }
-
-    #[test]
-    fn exclude_dirs_custom() {
-        let yaml = "limits:\n  Rust: 500\nexclude_dirs:\n  - vendor\n  - dist\n";
-        let config: Config = serde_yml::from_str(yaml).expect("parse");
-        assert_eq!(config.exclude_dirs, vec!["vendor", "dist"]);
-    }
-
-    #[test]
-    fn include_hidden_defaults_to_false() {
-        let yaml = "limits:\n  Rust: 500\n";
-        let config: Config = serde_yml::from_str(yaml).expect("parse");
-        assert!(!config.include_hidden);
-    }
-
-    #[test]
-    fn include_hidden_parsed() {
-        let yaml = "limits:\n  Rust: 500\ninclude_hidden: true\n";
-        let config: Config = serde_yml::from_str(yaml).expect("parse");
-        assert!(config.include_hidden);
-        validate(&config).expect("valid");
-    }
-
-    #[test]
-    fn fallback_config_excludes_hidden() {
-        assert!(!Config::fallback().include_hidden);
-    }
-
-    #[test]
-    fn override_with_exclude_true() {
-        let ovr = Override {
-            pattern: "*.md".into(),
-            limit: None,
-            max_bytes: None,
-            exclude: true,
-        };
-        assert!(ovr.exclude);
-        assert!(ovr.limit.is_none());
-    }
 }

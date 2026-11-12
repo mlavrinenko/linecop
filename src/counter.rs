@@ -4,7 +4,7 @@ use std::str::FromStr as _;
 use anyhow::{Context as _, Result, anyhow};
 use tokei::{CodeStats, LanguageType, Languages};
 
-use crate::config::Config;
+use crate::config::{Config, Override};
 
 /// Line-count statistics for a single file.
 #[derive(Debug, Clone)]
@@ -54,10 +54,7 @@ fn summarise(stats: &CodeStats) -> (u64, u64, u64) {
 /// Returns an error if a language name in the config is not recognized by tokei,
 /// or a counted file cannot be stat-ed for its size.
 pub fn count(root: &Path, config: &Config) -> Result<Vec<FileStats>> {
-    let override_caps = config
-        .overrides
-        .iter()
-        .any(|ovr| ovr.limit.is_some() || ovr.max_bytes.is_some());
+    let override_caps = config.overrides.iter().any(Override::has_any_cap);
     let types: Option<Vec<LanguageType>> = if config.limits.is_empty() || override_caps {
         None
     } else {
@@ -114,7 +111,7 @@ pub fn count(root: &Path, config: &Config) -> Result<Vec<FileStats>> {
 #[allow(clippy::indexing_slicing)]
 mod tests {
     use super::count;
-    use crate::config::CountMode;
+    use crate::config::{Cap, CountMode, Override};
     use crate::test_helpers::make_config;
     use std::io::Write;
 
@@ -260,5 +257,26 @@ mod tests {
         config.exclude_dirs.push("vendor".to_owned());
         let stats = count(dir.path(), &config).expect("count");
         assert!(stats.is_empty());
+    }
+
+    #[test]
+    fn comments_only_override_counts_an_unlisted_language() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        std::fs::write(dir.path().join("hello.py"), "print('hello')\n").expect("write");
+
+        let overrides = vec![Override {
+            pattern: "*.py".into(),
+            limit: None,
+            max_bytes: None,
+            file: None,
+            comment: None,
+            comments: Some(Cap::lines(5)),
+            exclude: false,
+        }];
+        let config = make_config(&[("Rust", 500)], overrides, CountMode::Total);
+        let stats = count(dir.path(), &config).expect("count");
+
+        assert_eq!(stats.len(), 1, "the scope-only cap reaches Python");
+        assert_eq!(stats[0].language, "Python");
     }
 }
