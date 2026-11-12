@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## Unreleased
+
+### Added
+
+- Scoped caps in `limits` and `overrides`. `limits` takes a scalar (the `file`
+  line cap) or a `{ file, comment, comments }` map, and each cap is a line
+  count or `{ lines, bytes }`. `comment` caps one comment block and reports its
+  1-based range; `comments` caps all comment lines in the file from tokei's
+  count, independent of `count_mode`. `scopes` tunes the built-in scopes' `gap`
+  and `message`. An override's caps fall back to the language's cap per scope,
+  and `limit`/`max_bytes` remain aliases for `file.lines`/`file.bytes`
+
+### Changed
+
+- **Breaking:** JSON output gains a `scopes` array on every violation. Each
+  entry names its `scope` and carries `start`/`end` for a comment block,
+  `count`/`limit`/`baseline-limit` for lines, `bytes`/`max_bytes`/
+  `baseline-max-bytes` for bytes, and `message`, each only when it applies
+
+- **Breaking:** the minimum supported Rust version is 1.90, up from 1.85, for
+  ast-grep's tree-sitter grammars
+
+- A `comments` cap on a literate language (Markdown, MDX, Plain Text) is
+  rejected, in `limits` at load and in an override when the file is reached,
+  because tokei counts its prose as comments. A `comment` cap on a language
+  outside the comment-cap table (`JSON`, `Markdown`) is rejected the same way.
+  Both exit `2`
+
 ## 0.8.1 - 2026-10-28
 
 ### Fixed

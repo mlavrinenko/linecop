@@ -8,21 +8,12 @@ line limits, counted by [tokei](https://github.com/XAMPPRocky/tokei).
 
 ## Installation
 
-### Cargo
-
 ```bash
 cargo install linecop
-```
-
-### Nix flake
-
-```bash
 nix run github:mlavrinenko/linecop
 ```
 
-### Binary releases
-
-Linux and macOS binaries are on the
+Or grab a Linux/macOS binary from the
 [releases page](https://github.com/mlavrinenko/linecop/releases).
 
 ## Quick start
@@ -39,13 +30,6 @@ linecop [PATH] [OPTIONS]
 linecop [PATH] <COMMAND>
 ```
 
-**Commands:**
-
-| Command | Description |
-|---------|-------------|
-| `init` | Generate a starter `.linecop.yaml` |
-| `schema` | Print JSON Schema for config validation |
-
 **Options:**
 
 | Option | Description |
@@ -58,6 +42,8 @@ linecop [PATH] <COMMAND>
 | `--hidden` | Scan dot-prefixed files and directories (overrides `include_hidden`) |
 | `--color <auto\|always\|never>` | Control color output |
 | `--no-config-warning` | Suppress the warning when no config file is found |
+
+`init` writes a starter config, and `schema` prints the JSON Schema.
 
 ### Exit codes
 
@@ -72,31 +58,20 @@ In a gate recipe, treat `2` as a broken gate rather than as violations.
 ### Examples
 
 ```bash
-# Scan a specific directory
-linecop src/
-
-# Use a custom config
-linecop --config my-config.yaml
-
-# JSON output for CI
-linecop --format json --quiet
-
-# Report files at 90%+ of their limit (early warning)
-linecop --baseline 90
-
-# Paths only, one per line, for piping to other tools
+linecop src/                          # scan a directory
+linecop --baseline 90                 # warn at 90% of every cap
+linecop --format json --quiet         # JSON for CI
 linecop --baseline 90 --format paths | ejectest apply src/ --files-from -
-
-# Include dot-directories such as .just/scripts or .github/scripts
-linecop --hidden
-
-# Generate JSON Schema for editor validation
-linecop schema > linecop-schema.json
+linecop --hidden                      # include dot-directories
+linecop schema > linecop-schema.json  # JSON Schema for editors
 ```
 
-JSON output carries `lines`, `limit` and `baseline-limit` (the threshold after
-`--baseline`) for each file, plus `bytes`, `max_bytes` and `baseline-max-bytes`
-for a file whose override sets `max_bytes`.
+JSON output is one object per violating file with `path`, `language`, `lines`,
+`limit` and `baseline-limit`, plus `bytes`, `max_bytes` and `baseline-max-bytes`
+when a byte cap applies. Its `scopes` array lists each breaching scope with
+`scope`, `start`/`end` (1-based, inclusive; blocks only), `count`, `limit`,
+`baseline-limit`, `bytes`, `max_bytes`, `baseline-max-bytes` and `message`,
+each when it applies.
 
 ## Configuration
 
@@ -107,31 +82,57 @@ outside one. `--config-search root` walks on to `/`; `--config` skips the search
 
 ```yaml
 limits:
-  Rust: 500
-  Markdown: 200
-  Python: 400
+  Rust: 500                    # scalar: the file line cap
+  Markdown:
+    file: { lines: 200, bytes: 14000 }
+    comment: 12                # one comment block
+    comments: 40               # comment lines in the file
 
-count_mode: total  # total | code | code-comments
+scopes:
+  comment:
+    gap: 0                     # blank lines that split a block; default any
+    message: split that comment
+
+count_mode: total              # total | code | code-comments
 
 overrides:
   - pattern: "src/generated_*.rs"
-    limit: 1000
-  - pattern: "CONTRIBUTING.md"  # loaded whole by agents
-    max_bytes: 14000
+    limit: 1000                # alias for file.lines
+  - pattern: "CONTRIBUTING.md"
+    max_bytes: 14000           # alias for file.bytes
   - pattern: "RESEARCH.md"
     exclude: true
 
-exclude_dirs:
-  - target
-  - node_modules
-
-include_hidden: false  # scan .just/scripts, .github/scripts, ...
+exclude_dirs: [target]
+include_hidden: false          # scan .just/scripts, .github/scripts, ...
 ```
 
 Language names follow [tokei](https://github.com/XAMPPRocky/tokei#supported-languages)
 in any case, so `Bash` caps what tokei calls `BASH`; naming one language twice
 is an error. tokei goes by file name, extension, then shebang: a hook with no
 extension and `#!/usr/bin/env bash` counts as `BASH`.
+
+A scalar `limits` value is the `file` line cap, so `Rust: 500` also means
+`file: 500` or `file: { lines: 500 }`. A map caps each scope: `file` the whole
+file, `comment` one comment block, `comments` every comment line in it. Every
+cap is a line count or `{ lines, bytes }`; a file or block breaches when either
+metric exceeds its cap. `comments` takes lines only; a `comment` byte cap
+measures comment text itself (delimiters in, code out).
+
+`comment` and `comments` exist without a `scopes` key; `scopes` tunes them.
+`gap` allows that many blank lines inside one block (default `any`, so blank
+lines never split it; `0` splits at a blank line), and `message` is reported with
+a breach. A block breach names its range, as in `--- src/lib.rs:40-52: comment
+13 lines (limit: 12, +1 over; split that comment)`. `comment` needs a language
+in the comment-cap table, so `JSON` and `Markdown` are rejected at load (exit
+`2`); `comments` on a literate language (Markdown, MDX, Plain Text) is rejected
+as well, because tokei counts its prose as comments. An override that reaches
+either kind of file fails the same way at check time (exit `2`).
+
+`count_mode` governs only the file gauge. `comments` is independent and counts
+the full-line comments tokei sees: a trailing `// note` after code and the
+code-sharing first line of a trailing `/* ... */` do not count, while that
+block's full-line continuation lines do.
 
 An override pattern is a `.gitignore` line, read from the config's `root` (the
 directory holding the config file, unless you set one), so it matches the same
@@ -148,11 +149,22 @@ files whatever you scan and wherever you run linecop:
 The first matching override wins. `!` negation is not supported; order the
 overrides instead.
 
+An override sets `file`, `comment` or `comments`. `limit` and `max_bytes` are
+aliases for `file.lines` and `file.bytes`; setting both spellings of one field
+is an error. A field the override leaves unset keeps the language's cap for
+that scope.
+
+A line limit does not bound a file whose lines are paragraphs, so `file.bytes`
+caps its size too. The file breaches when either is over, and the report names
+which: `--- CONTRIBUTING.md: 31204 bytes (max_bytes: 14000, +17204 over)`.
+Override caps need no `limits` entry for the language: `docs/*.typ` with
+`limit: 300` holds with no `Typst` key.
+
 ### Config in `.config/`
 
-Keep your tool configs in `.config/`? Point `root` back at the repo. It's a path
-from the config file's own directory, every pattern reads from it, and a bare
-`linecop` scans it. Leave it out and both stay at the config file's directory.
+Keep tool configs in `.config/`? Point `root` back at the repo: a path from the
+config file's own directory that override patterns and a bare `linecop` use.
+Without it both stay at the config file's directory.
 
 ```yaml
 # .config/linecop.yaml
@@ -160,20 +172,12 @@ root: ..  # the repo, one level up
 limits:
   Markdown: 200
 overrides:
-  - pattern: "CHANGELOG.md"  # read from root, so it reaches ./CHANGELOG.md
+  - pattern: "CHANGELOG.md"  # from root, reaches ./CHANGELOG.md
     exclude: true
 ```
 
 A bare `linecop` finds it there and judges as a top-level `.linecop.yaml` would.
 Under `-c` it reads the same, so it needs `root: ..` either way.
-
-An override sets `limit`, `max_bytes`, or both. A line limit does not bound a
-file whose lines are paragraphs, so `max_bytes` caps its size too; the file
-breaches when it exceeds either, and the report names which:
-`--- CONTRIBUTING.md: 31204 bytes (max_bytes: 14000, +17204 over)`. Without
-`limit` an override keeps the language limit, and `--baseline` applies to both.
-Its caps need no `limits` entry: `docs/*.typ` with `limit: 300` holds even with
-no `Typst` key.
 
 Dot-prefixed files and directories are skipped unless `include_hidden: true`
 (or `--hidden`) is set. With it on, `.git`, `.hg`, `.svn` and `.jj` stay out of
@@ -182,10 +186,9 @@ gets limits without dragging repository metadata in.
 
 ## Agent skill
 
-[`skills/linecop`](skills/linecop/SKILL.md) teaches a coding agent to check
-headroom with `--baseline` before growing a file, instead of meeting the limit
-when the gate fails. Copy or link it into your agent's skills directory, e.g.
-`~/.claude/skills/linecop`.
+[`skills/linecop`](skills/linecop/SKILL.md) teaches an agent to check headroom
+with `--baseline` before growing a file. Copy or link it into your agent's
+skills directory, e.g. `~/.claude/skills/linecop`.
 
 ## Contributing
 

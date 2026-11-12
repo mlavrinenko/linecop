@@ -26,8 +26,9 @@ If the file you are about to grow is listed, decide the split first and put
 the new code in its new home from the start. Do not make room by deleting
 comments, joining lines or compressing prose.
 
-Trust linecop's numbers, not `wc -l`: `count_mode` decides what counts. A
-violation already there is not yours to fix in passing; name it and move on.
+Trust linecop's numbers, not `wc -l`: `count_mode` decides the file gauge,
+while `comments` counts comment lines independently. A violation already there
+is not yours to fix in passing; name it and move on.
 
 ## Where a limit comes from
 
@@ -36,7 +37,11 @@ the scanned path to the repository root (the working directory outside a
 repository). Read it before writing, not after the gate trips.
 
 - `limits`: per language, by tokei name (`Rust`, `Markdown`, `Python`). A
-  language with no entry is not checked, except by an override that caps it.
+  scalar is the `file` line cap; a map names `file`, `comment` (one block) and
+  `comments` (all comment lines). Each cap is a line count or `{ lines, bytes }`.
+  A language with no entry is not checked, except by an override that caps it.
+- `scopes`: tunes the built-in `comment` and `comments` scopes; `gap` sets the
+  blank lines a block may span, `message` the text reported with a breach.
 - `root`: the tree the config describes, as a path from the config's own
   directory (default: that directory). Patterns read from it, and a bare
   `linecop` scans it. A config in `.config/` sets `root: ..`.
@@ -70,6 +75,9 @@ Generated files get `exclude`; hand-written ones that are honestly big get a
 - `--format paths`: one path per line. `linecop --format paths | ejectest
   apply --files-from - src/` moves oversized inline Rust tests out.
 - `--format json`: `lines`, `limit`, `baseline-limit` per file, plus `bytes`,
-  `max_bytes`, `baseline-max-bytes` when a byte cap applies.
+  `max_bytes`, `baseline-max-bytes` when a byte cap applies. `scopes` lists
+  each breaching scope with `scope`, `start`/`end` (1-based, inclusive; blocks
+  only), `count`, `limit`, `baseline-limit`, `bytes`, `max_bytes`,
+  `baseline-max-bytes` and `message`, each when it applies.
 
 Never parse the text output.
