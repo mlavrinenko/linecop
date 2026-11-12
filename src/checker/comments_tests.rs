@@ -82,14 +82,22 @@ fn a_comments_only_override_reaches_an_unlisted_language() {
 }
 
 #[test]
-fn a_literate_language_with_a_comments_cap_is_an_error() {
-    let files = vec![make_file("README.md", "Markdown", 10, 10, 0)];
-    let config = with_comments(make_config(&[], vec![], CountMode::Total), "Markdown", 5);
-    let err = check(&files, &config, 100).expect_err("literate language");
-    let message = format!("{err:#}");
-    assert!(message.contains("literate"), "{message}");
-    assert!(message.contains("Markdown"), "{message}");
-    assert!(message.contains("comments"), "{message}");
+fn literate_languages_with_a_comments_cap_are_errors() {
+    let cases = [
+        ("Markdown", "README.md"),
+        ("MDX", "README.mdx"),
+        ("Plain Text", "NOTES.txt"),
+    ];
+    for (language, path) in cases {
+        let files = vec![make_file(path, language, 10, 10, 0)];
+        let config = with_comments(make_config(&[], vec![], CountMode::Total), language, 5);
+        let err =
+            check(&files, &config, 100).expect_err("a literate language rejects a comments cap");
+        let message = format!("{err:#}");
+        assert!(message.contains("literate"), "{language}: {message}");
+        assert!(message.contains(language), "{language}: {message}");
+        assert!(message.contains("comments"), "{language}: {message}");
+    }
 }
 
 #[test]
@@ -108,9 +116,9 @@ fn a_literate_override_cap_is_an_error() {
 }
 
 #[test]
-fn a_comments_cap_moved_to_blocks_is_not_enforced_yet() {
-    let files = vec![make_file("README.md", "Markdown", 10, 10, 0)];
-    let mut config = with_comments(make_config(&[], vec![], CountMode::Total), "Markdown", 5);
+fn a_comments_cap_moved_to_blocks_is_rejected() {
+    let files = vec![make_file("main.rs", "Rust", 10, 10, 0)];
+    let mut config = with_comments(make_config(&[], vec![], CountMode::Total), "Rust", 5);
     config.scopes.insert(
         "comments".to_owned(),
         Scope {
@@ -118,7 +126,31 @@ fn a_comments_cap_moved_to_blocks_is_not_enforced_yet() {
             ..Scope::default()
         },
     );
-    assert!(check(&files, &config, 100).expect("check").is_empty());
+    let err = check(&files, &config, 100).expect_err("block comments scope is rejected");
+    let message = format!("{err:#}");
+    assert!(message.contains("`comments`"), "{message}");
+    assert!(message.contains("per: block"), "{message}");
+    assert!(message.contains("Rust"), "{message}");
+    assert!(
+        message.contains("use the `comment` scope for blocks"),
+        "{message}"
+    );
+}
+
+#[test]
+fn a_byte_only_comments_cap_moved_to_blocks_is_rejected() {
+    let files = vec![make_file("main.rs", "Rust", 10, 10, 0)];
+    let mut config = make_config(&[], vec![], CountMode::Total);
+    config.limits.entry("Rust".to_owned()).or_default().comments = Some(Cap::bytes(100));
+    config.scopes.insert(
+        "comments".to_owned(),
+        Scope {
+            per: Some(Per::Block),
+            ..Scope::default()
+        },
+    );
+    let err = check(&files, &config, 100).expect_err("a byte cap is still a comments cap");
+    assert!(format!("{err:#}").contains("per: block"));
 }
 
 #[test]
@@ -163,7 +195,7 @@ fn effective_caps_carry_the_language_comments_cap() {
         Some(Caps {
             lines: None,
             bytes: None,
-            comments: Some(3),
+            comments: Some(Cap::lines(3)),
         })
     );
 }

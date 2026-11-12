@@ -256,6 +256,28 @@ fn text_summary_keeps_file_and_scope_overages_apart() {
 }
 
 #[test]
+fn text_scope_breach_keeps_an_unbreached_file_gauge_quiet() {
+    let violations = vec![with_scope(
+        Violation {
+            path: PathBuf::from("src/main.rs"),
+            language: "Rust".to_owned(),
+            lines: Some(gauge(128, 500, 500, false)),
+            bytes: None,
+            scopes: Vec::new(),
+        },
+        42,
+        30,
+    )];
+    let mut buf = Vec::new();
+    print(&mut buf, &violations, Format::Text).expect("print");
+    let output = strip_ansi(&String::from_utf8(buf).expect("utf8"));
+    assert!(output.contains("comments 42 lines (limit: 30"), "{output}");
+    assert!(!output.contains("128 lines"), "{output}");
+    assert!(!output.contains("+0"), "{output}");
+    assert!(!output.contains("+12 lines over limit"), "{output}");
+}
+
+#[test]
 fn text_format_baseline_scope_shows_percentage() {
     let violations = vec![Violation {
         path: PathBuf::from("src/near.rs"),

@@ -82,6 +82,21 @@ fn a_scope_only_breach_has_no_file_line_summary() {
     assert!(!out.contains("+1 lines over limit"), "{out}");
 }
 
+/// A file gauge that is present but under its cap stays out of the text
+/// report and its summary when only the scope breaches.
+#[test]
+fn a_scope_breach_leaves_an_unbreached_file_gauge_quiet() {
+    let output = run(
+        "limits:\n  Rust:\n    file: 500\n    comments: 2\n",
+        &[("main.rs", THREE_COMMENTS)],
+    )
+    .code(1);
+    let out = stdout(&output);
+    assert!(out.contains("comments 3 lines (limit: 2"), "{out}");
+    assert!(!out.contains("+0"), "{out}");
+    assert!(!out.contains("+1 lines over limit"), "{out}");
+}
+
 #[test]
 fn file_and_scope_overages_are_summarized_separately() {
     let output = run(

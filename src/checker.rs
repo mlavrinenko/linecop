@@ -69,7 +69,7 @@ pub struct Violation {
 struct CompiledOverride {
     matcher: Gitignore,
     file: Cap,
-    comments: Option<u64>,
+    comments: Option<Cap>,
     exclude: bool,
 }
 
@@ -82,7 +82,7 @@ impl CompiledOverride {
                 compile_pattern(&ovr.pattern).ok().map(|matcher| Self {
                     matcher,
                     file: ovr.file_cap(),
-                    comments: ovr.comments.and_then(|cap| cap.lines),
+                    comments: ovr.comments,
                     exclude: ovr.exclude,
                 })
             })
@@ -101,7 +101,7 @@ impl CompiledOverride {
 struct Caps {
     lines: Option<u64>,
     bytes: Option<u64>,
-    comments: Option<u64>,
+    comments: Option<Cap>,
 }
 
 /// Selects the line count based on the configured count mode.
@@ -137,11 +137,7 @@ fn effective_caps(
     let language_comments = config
         .limits
         .get(&file.language)
-        .and_then(|caps| caps.comments)
-        .and_then(|cap| cap.lines);
-    let enforce_comments = config
-        .scope("comments")
-        .is_some_and(|scope| scope.per == Per::File);
+        .and_then(|caps| caps.comments);
     let path = match_path(&file.path, config.base_dir.as_deref());
     let matched = path.and_then(|path| compiled.iter().find(|ovr| ovr.matches(&path)));
     match matched {
@@ -151,21 +147,13 @@ fn effective_caps(
             Some(Caps {
                 lines: file.lines,
                 bytes: file.bytes,
-                comments: if enforce_comments {
-                    ovr.comments.or(language_comments)
-                } else {
-                    None
-                },
+                comments: ovr.comments.or(language_comments),
             })
         }
         None => Some(Caps {
             lines: base.lines,
             bytes: base.bytes,
-            comments: if enforce_comments {
-                language_comments
-            } else {
-                None
-            },
+            comments: language_comments,
         }),
     }
 }
@@ -216,18 +204,34 @@ pub fn check(files: &[FileStats], config: &Config, baseline: u8) -> Result<Vec<V
 
 /// Gauges the `comments` scope from tokei's comment-line count.
 ///
+/// A `comments` cap that resolves to a block scope is rejected: this version
+/// has no block extractor, so silently ignoring it would let the config claim
+/// a cap the checker never applies.
+///
 /// A literate language is rejected before measuring: tokei counts its prose
 /// as comments, so a total comment cap there would be a line count in
 /// disguise.
 fn comment_gauges(
     file: &FileStats,
-    limit: Option<u64>,
+    cap: Option<Cap>,
     config: &Config,
     baseline: u8,
 ) -> Result<Vec<ScopeGauge>> {
-    let Some(limit) = limit else {
+    let Some(cap) = cap.filter(|cap| !cap.is_empty()) else {
         return Ok(Vec::new());
     };
+    let Some(scope) = config.scope("comments") else {
+        return Ok(Vec::new());
+    };
+    if scope.per != Per::File {
+        bail!(
+            "{}: the `comments` scope resolves to `per: block` for the {:?} \
+             language, but this version enforces only per-file comment caps; \
+             use the `comment` scope for blocks",
+            file.path.display(),
+            file.language,
+        );
+    }
     if is_literate(&file.language) {
         bail!(
             "{}: `comments` measures comment lines per file, which is not \
@@ -237,8 +241,13 @@ fn comment_gauges(
             file.language,
         );
     }
-    let Some(scope) = config.scope("comments") else {
-        return Ok(Vec::new());
+    let Some(limit) = cap.lines else {
+        bail!(
+            "{}: `comments` takes lines only when it measures per file, but \
+             the cap on the {:?} language sets only bytes",
+            file.path.display(),
+            file.language,
+        );
     };
     Ok(vec![ScopeGauge {
         scope: "comments".to_owned(),
