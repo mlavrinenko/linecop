@@ -3,7 +3,7 @@
 #show: task.with(
   title: "Enforce comment block caps with line ranges",
   kind: "feat",
-  status: proposed(2026, 11, 12),
+  status: done(2026, 11, 13),
   difficulty: 5,
   links: parent("cap-comment-blocks-and-total-comments.typ")
     + depends-on("enforce-total-comment-caps-from-tokei.typ")
