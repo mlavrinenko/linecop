@@ -3,6 +3,7 @@
 #show: task.with(
   title: "Publish to crates.io through Trusted Publishing",
   status: proposed(2026, 10, 28),
+  kind: "dev",
 )
 
 = Summary

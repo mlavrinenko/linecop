@@ -22,6 +22,14 @@ derive-tags = true
 enabled = true
 collect = ["segments"]
 
+# What kind of work a task is. `milestone` coordinates its leaves and closes
+# through them, so it carries no work of its own. The list is closed so a
+# misspelled kind cannot silently fall out of a rule.
+[tasks.fields.kind]
+values = ["feat", "fix", "refactor", "docs", "test", "dev", "decision", "milestone"]
+required = "!terminal"
+example = "feat"
+
 [[tasks.status]]
 value = "proposed"
 glyph = "💡"
