@@ -83,15 +83,15 @@ outside one. `--config-search root` walks on to `/`; `--config` skips the search
 ```yaml
 limits:
   Rust: 500                    # scalar: the file line cap
-  Markdown:
-    file: { lines: 200, bytes: 14000 }
+  Python:
+    file: 400
     comment: 12                # one comment block
     comments: 40               # comment lines in the file
+  Markdown:
+    file: { lines: 200, bytes: 14000 }
 
 scopes:
-  comment:
-    gap: 0                     # blank lines that split a block; default any
-    message: split that comment
+  comment: { gap: 0, message: split that comment }  # 0 splits at a blank line
 
 count_mode: total              # total | code | code-comments
 
