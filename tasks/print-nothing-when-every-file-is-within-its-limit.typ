@@ -2,7 +2,11 @@
 
 #show: task.with(
   title: "Print nothing when every file is within its limit",
-  status: proposed(2026, 10, 18),
+  status: cancelled(
+    2026,
+    11,
+    12,
+  )[premise stale: --quiet exists, and the gate wrapper's capture already hides the success line],
 )
 
 = Summary
@@ -19,15 +23,19 @@ All files within size limits.
 ```
 
 typos and actionlint print nothing on a pass. linecop
-should match, so a gate that passes stays silent.
+should match, so a gate that passes stays silent. A `--verbose` flag brings the
+line back for anyone who wants the confirmation.
 
 = Scope
 
-- Drop the success line in `src/report.rs`. A violation or a near-limit
-  warning still prints as now.
-- Flip the test at `src/report.rs:226` to assert empty output on a clean run.
-- Mention it in the CHANGELOG as a behaviour change.
-
-= Out of scope
-
-- A `--verbose` flag that brings the line back. Add one only when someone asks.
+- Drop the success line in `src/report.rs` on a clean run. A violation or a
+  near-limit warning still prints as now.
+- Add `--verbose`, which prints the success line again. It affects text output
+  only, and conflicts with `--quiet`; `--format json` and `--format paths`
+  stay machine-readable either way.
+- Flip `text_format_no_violations` in `src/report.rs` to assert empty output,
+  and add a test that verbose prints the line.
+- List `--verbose` in the README options table and use it in the website demos
+  that show a clean run.
+- Mention the silent pass and `--verbose` in the CHANGELOG as a behaviour
+  change.
