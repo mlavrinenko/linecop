@@ -5,6 +5,8 @@ use std::path::PathBuf;
 
 use super::{Cap, Config, CountMode, Gap, Override, Per, ScopeCaps, load, validate};
 
+mod rejections;
+
 fn parse(yaml: &str) -> Config {
     serde_yml::from_str(yaml).expect("parse")
 }
@@ -367,109 +369,77 @@ fn a_scope_may_move_to_the_whole_file_without_a_gap() {
     assert_eq!(comment.gap, None);
 }
 
-const REJECTED: &[(&str, &str, &str)] = &[
-    (
-        "unknown scope in limits",
-        "limits:\n  Rust:\n    files: 2\n",
-        "unknown field",
-    ),
-    (
-        "unknown scope in an override",
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n    blocks: 2\n",
-        "unknown field",
-    ),
-    (
-        "unknown select",
-        "limits:\n  Rust: 500\nscopes:\n  comment:\n    select: prose\n",
-        "unknown variant",
-    ),
-    (
-        "unknown scope definition",
-        "limits:\n  Rust: 500\nscopes:\n  todo:\n    message: keep it short\n",
-        "unknown scope",
-    ),
-    (
-        "gap on a per-file scope",
-        "limits:\n  Rust: 500\nscopes:\n  comments:\n    gap: 2\n",
-        "gap",
-    ),
-    (
-        "gap on a comment scope moved to the file",
-        "limits:\n  Rust: 500\nscopes:\n  comment:\n    per: file\n    gap: 2\n",
-        "gap",
-    ),
-    (
-        "empty file cap",
-        "limits:\n  Rust:\n    file: {}\n",
-        "neither `lines` nor `bytes`",
-    ),
-    (
-        "empty comment cap",
-        "limits:\n  Rust:\n    comment: {}\n",
-        "neither `lines` nor `bytes`",
-    ),
-    (
-        "empty comments cap",
-        "limits:\n  Rust:\n    comments: {}\n",
-        "neither `lines` nor `bytes`",
-    ),
-    (
-        "empty limits entry",
-        "limits:\n  Rust: {}\n",
-        "sets no scope cap",
-    ),
-    (
-        "empty override file cap",
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n    file: {}\n",
-        "neither `lines` nor `bytes`",
-    ),
-    (
-        "byte cap on comments in limits",
-        "limits:\n  Rust:\n    comments:\n      lines: 2\n      bytes: 3\n",
-        "lines only",
-    ),
-    (
-        "byte cap on comments in an override",
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n    comments:\n      bytes: 3\n",
-        "lines only",
-    ),
-    (
-        "override with no cap",
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n",
-        "must set a cap",
-    ),
-    (
-        "comments on a literate language",
-        "limits:\n  Markdown:\n    comments: 30\n",
-        "literate",
-    ),
-    (
-        "limit with file.lines",
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n    limit: 1\n    file:\n      lines: 2\n",
-        "alias",
-    ),
-    (
-        "max_bytes with file.bytes",
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n    max_bytes: 1\n    file:\n      bytes: 2\n",
-        "alias",
-    ),
-];
-
 #[test]
-fn every_rejected_config_names_its_problem() {
-    for &(label, yaml, needle) in REJECTED {
-        let err = error(yaml);
-        assert!(err.contains(needle), "{label}: {err}");
-    }
+fn a_scope_moved_to_blocks_defaults_to_gap_any() {
+    let yaml = "limits:\n  Rust: 500\nscopes:\n  comments:\n    per: block\n";
+    let config = parse(yaml);
+    validate(&config).expect("valid");
+    let comments = config.scope("comments").expect("comments");
+    assert_eq!(comments.per, Per::Block);
+    assert_eq!(comments.gap, Some(Gap::Any));
 }
 
 #[test]
-fn alias_pairs_with_other_file_fields_are_legal() {
-    let cases = [
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n    limit: 1\n    file:\n      bytes: 2\n",
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n    max_bytes: 1\n    file:\n      lines: 2\n",
-    ];
-    for yaml in cases {
-        load_yaml(yaml).expect("alias plus the other field is legal");
-    }
+fn comments_moved_to_blocks_accepts_a_byte_cap() {
+    let yaml = r"
+limits:
+  Rust:
+    comments:
+      bytes: 100
+scopes:
+  comments:
+    per: block
+";
+    let config = load_yaml(yaml).expect("a block scope may cap bytes");
+    assert_eq!(config.scope("comments").expect("comments").per, Per::Block);
+}
+
+#[test]
+fn comment_moved_to_files_rejects_a_byte_cap() {
+    let yaml = r"
+limits:
+  Rust:
+    comment:
+      bytes: 100
+scopes:
+  comment:
+    per: file
+";
+    let err = error(yaml);
+    assert!(err.contains("`comment` measures per file"), "{err}");
+    assert!(err.contains("lines only"), "{err}");
+}
+
+#[test]
+fn a_file_wide_comment_scope_on_markdown_is_literate() {
+    let yaml = r"
+limits:
+  Markdown:
+    comment: 3
+scopes:
+  comment:
+    per: file
+";
+    let err = error(yaml);
+    assert!(err.contains("literate"), "{err}");
+    assert!(err.contains("Markdown"), "{err}");
+}
+
+#[test]
+fn comments_moved_to_blocks_skip_the_literate_check() {
+    let yaml = r"
+limits:
+  Markdown:
+    comments: 30
+scopes:
+  comments:
+    per: block
+";
+    load_yaml(yaml).expect("a block scope does not read tokei's prose count");
+}
+
+#[test]
+fn a_block_comment_scope_accepts_a_byte_cap() {
+    let yaml = "limits:\n  Rust:\n    comment:\n      bytes: 100\n";
+    load_yaml(yaml).expect("comment is a block scope, so bytes are allowed");
 }

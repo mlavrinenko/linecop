@@ -152,22 +152,26 @@ impl ResolvedScope {
     }
 
     /// This definition with `overrides` applied. A per-file scope carries no
-    /// gap, even when it inherits one from a block-shaped built-in.
+    /// gap, even when it inherits one from a block-shaped built-in; a block
+    /// scope with no gap defaults to `any`.
     #[must_use]
     pub(crate) fn customized(self, over: Option<&Scope>) -> Self {
-        let Some(over) = over else {
-            return self;
-        };
-        let per = over.per.unwrap_or(self.per);
+        let per = over.and_then(|scope| scope.per).unwrap_or(self.per);
         let gap = match per {
             Per::File => None,
-            Per::Block => over.gap.or(self.gap),
+            Per::Block => Some(
+                over.and_then(|scope| scope.gap)
+                    .or(self.gap)
+                    .unwrap_or(Gap::Any),
+            ),
         };
         Self {
-            select: over.select.unwrap_or(self.select),
+            select: over.and_then(|scope| scope.select).unwrap_or(self.select),
             per,
             gap,
-            message: over.message.clone().unwrap_or(self.message),
+            message: over
+                .and_then(|scope| scope.message.clone())
+                .unwrap_or(self.message),
         }
     }
 }

@@ -196,9 +196,10 @@ pub fn load(path: &Path) -> Result<Config> {
 /// # Errors
 ///
 /// Returns an error for an unknown language or scope, an empty cap, a byte cap
-/// on `comments`, a `comments` cap on a literate language, an unknown override
-/// scope, a `gap` on a per-file scope, an alias that conflicts with its
-/// `file` field, or an override that sets no cap and no `exclude`.
+/// on a per-file comment scope, a per-file comment cap on a literate language,
+/// an unknown override scope, a `gap` on a per-file scope, an alias that
+/// conflicts with its `file` field, or an override that sets no cap and no
+/// `exclude`.
 pub fn validate(config: &Config) -> Result<()> {
     validate_limits(config)?;
     validate_scopes(config)?;
@@ -211,12 +212,23 @@ fn validate_limits(config: &Config) -> Result<()> {
             bail!("unknown language in limits: {key:?}");
         };
         let location = format!("limits.{key}");
-        validate_caps(caps, &location)?;
-        if caps.comments.is_some() && language.is_literate() {
-            bail!(
-                "{location}: `comments` is not supported for the literate \
-                 language {key:?}; tokei counts its prose as comments"
-            );
+        validate_caps(config, caps, &location)?;
+        let caps = [
+            ("file", &caps.file),
+            ("comment", &caps.comment),
+            ("comments", &caps.comments),
+        ];
+        for (scope, cap) in caps {
+            if cap.is_none() || !language.is_literate() {
+                continue;
+            }
+            if scope_per(config, scope) == Some(Per::File) {
+                bail!(
+                    "{location}: `{scope}` measures comment lines per file, \
+                     which is not supported for the literate language {key:?}; \
+                     tokei counts its prose as comments"
+                );
+            }
         }
     }
     Ok(())
@@ -256,7 +268,7 @@ fn validate_overrides(config: &Config) -> Result<()> {
         ];
         for (scope, cap) in caps {
             if let Some(cap) = cap {
-                validate_cap(scope, *cap, &location)?;
+                validate_cap(config, scope, *cap, &location)?;
             }
         }
         if !ovr.has_any_cap() && !ovr.exclude {
@@ -267,7 +279,7 @@ fn validate_overrides(config: &Config) -> Result<()> {
     Ok(())
 }
 
-fn validate_caps(caps: &ScopeCaps, location: &str) -> Result<()> {
+fn validate_caps(config: &Config, caps: &ScopeCaps, location: &str) -> Result<()> {
     if caps.is_empty() {
         bail!("{location} sets no scope cap; use `file`, `comment` or `comments`");
     }
@@ -278,18 +290,30 @@ fn validate_caps(caps: &ScopeCaps, location: &str) -> Result<()> {
     ];
     for (scope, cap) in caps {
         if let Some(cap) = cap {
-            validate_cap(scope, *cap, location)?;
+            validate_cap(config, scope, *cap, location)?;
         }
     }
     Ok(())
 }
 
-fn validate_cap(scope: &str, cap: Cap, location: &str) -> Result<()> {
+/// The effective `per` of a caps key. `file` is not a configurable scope and
+/// returns `None`; `comment` and `comments` resolve through `scopes`.
+fn scope_per(config: &Config, scope: &str) -> Option<Per> {
+    match scope {
+        "file" => None,
+        name => config.scope(name).map(|resolved| resolved.per),
+    }
+}
+
+fn validate_cap(config: &Config, scope: &str, cap: Cap, location: &str) -> Result<()> {
     if cap.is_empty() {
         bail!("{location}: `{scope}` sets neither `lines` nor `bytes`");
     }
-    if scope == "comments" && cap.bytes.is_some() {
-        bail!("{location}: `comments` caps lines only in v1, so `bytes` is not supported");
+    if cap.bytes.is_some() && scope_per(config, scope) == Some(Per::File) {
+        bail!(
+            "{location}: `{scope}` measures per file and takes lines only in \
+             v1, so `bytes` is not supported"
+        );
     }
     Ok(())
 }
