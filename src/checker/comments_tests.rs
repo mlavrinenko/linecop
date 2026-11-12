@@ -1,5 +1,6 @@
 #![allow(clippy::indexing_slicing)]
-use super::{Caps, CompiledOverride, ScopeGauge, Violation, check, effective_caps};
+use super::caps::{Caps, CompiledOverride, effective_caps};
+use super::{ScopeGauge, Violation, check};
 use crate::config::{Cap, Config, CountMode, Override, Per, Scope};
 use crate::test_helpers::{make_config, make_file};
 
@@ -45,8 +46,9 @@ fn comments_over_the_cap_report_a_scope_gauge() {
     let gauge = scope_gauge(&violations[0]);
     assert_eq!(gauge.scope, "comments");
     assert_eq!(gauge.message, "too many comment lines");
-    assert_eq!((gauge.gauge.count, gauge.gauge.limit), (4, 3));
-    assert!(gauge.gauge.breached);
+    let lines = gauge.lines.expect("line gauge");
+    assert_eq!((lines.count, lines.limit), (4, 3));
+    assert!(lines.breached);
 }
 
 #[test]
@@ -78,7 +80,10 @@ fn a_comments_only_override_reaches_an_unlisted_language() {
     );
     let violations = check(&files, &config, 100).expect("check");
     assert_eq!(violations.len(), 1);
-    assert_eq!(scope_gauge(&violations[0]).gauge.count, 2);
+    assert_eq!(
+        scope_gauge(&violations[0]).lines.expect("line gauge").count,
+        2
+    );
 }
 
 #[test]
@@ -160,8 +165,9 @@ fn baseline_applies_to_comments() {
     let violations = check(&files, &config, 80).expect("check");
     assert_eq!(violations.len(), 1);
     let gauge = scope_gauge(&violations[0]);
-    assert_eq!(gauge.gauge.baseline_limit, 8);
-    assert!(gauge.gauge.breached);
+    let lines = gauge.lines.expect("line gauge");
+    assert_eq!(lines.baseline_limit, 8);
+    assert!(lines.breached);
 }
 
 #[test]
@@ -195,6 +201,7 @@ fn effective_caps_carry_the_language_comments_cap() {
         Some(Caps {
             lines: None,
             bytes: None,
+            comment: None,
             comments: Some(Cap::lines(3)),
         })
     );

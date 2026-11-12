@@ -1,5 +1,6 @@
 #![allow(clippy::indexing_slicing)]
-use super::{Caps, CompiledOverride, Gauge, Violation, check, effective_caps, select_count};
+use super::caps::{Caps, CompiledOverride, effective_caps};
+use super::{Gauge, Violation, check, select_count};
 use crate::config::{Cap, Config, CountMode, Override, ScopeCaps};
 use crate::test_helpers::{make_config, make_file};
 
@@ -148,6 +149,7 @@ fn effective_caps_with_no_overrides() {
         Some(Caps {
             lines: Some(500),
             bytes: None,
+            comment: None,
             comments: None,
         })
     );
@@ -271,6 +273,7 @@ fn max_bytes_only_override_keeps_language_limit() {
         Some(Caps {
             lines: Some(200),
             bytes: Some(14000),
+            comment: None,
             comments: None,
         })
     );
@@ -315,6 +318,7 @@ fn effective_caps_include_a_language_byte_cap() {
         Some(Caps {
             lines: None,
             bytes: Some(100),
+            comment: None,
             comments: None,
         })
     );
@@ -337,6 +341,7 @@ fn override_file_lines_keeps_the_language_bytes() {
         Some(Caps {
             lines: Some(50),
             bytes: Some(100),
+            comment: None,
             comments: None,
         })
     );
@@ -359,6 +364,7 @@ fn override_file_bytes_keeps_the_language_lines() {
         Some(Caps {
             lines: Some(2),
             bytes: Some(200),
+            comment: None,
             comments: None,
         })
     );
@@ -381,6 +387,7 @@ fn default_limit_skips_a_language_that_names_another_scope() {
         Some(Caps {
             lines: None,
             bytes: None,
+            comment: Some(Cap::lines(3)),
             comments: None,
         }),
         "a `comment`-only entry does not inherit the fallback file cap"

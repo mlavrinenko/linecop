@@ -53,7 +53,10 @@ fn make_scope_violation(path: &str, count: u64, limit: u64) -> Violation {
         scopes: vec![ScopeGauge {
             scope: "comments".to_owned(),
             message: "too many comment lines".to_owned(),
-            gauge: gauge(count, limit, limit, true),
+            start: None,
+            end: None,
+            lines: Some(gauge(count, limit, limit, true)),
+            bytes: None,
         }],
     }
 }
@@ -63,7 +66,10 @@ fn with_scope(mut violation: Violation, count: u64, limit: u64) -> Violation {
     violation.scopes.push(ScopeGauge {
         scope: "comments".to_owned(),
         message: "too many comment lines".to_owned(),
-        gauge: gauge(count, limit, limit, true),
+        start: None,
+        end: None,
+        lines: Some(gauge(count, limit, limit, true)),
+        bytes: None,
     });
     violation
 }
@@ -287,7 +293,10 @@ fn text_format_baseline_scope_shows_percentage() {
         scopes: vec![ScopeGauge {
             scope: "comments".to_owned(),
             message: "too many comment lines".to_owned(),
-            gauge: gauge(8, 10, 8, true),
+            start: None,
+            end: None,
+            lines: Some(gauge(8, 10, 8, true)),
+            bytes: None,
         }],
     }];
     let mut buf = Vec::new();
@@ -323,6 +332,136 @@ fn json_format_carries_scopes_beside_file_fields() {
 #[test]
 fn paths_format_prints_a_scope_only_file_once() {
     let violations = vec![make_scope_violation("src/main.rs", 42, 30)];
+    let mut buf = Vec::new();
+    print(&mut buf, &violations, Format::Paths).expect("print");
+    let output = String::from_utf8(buf).expect("utf8");
+    assert_eq!(output, "src/main.rs\n");
+}
+
+fn block_scope(start: u64, end: u64, lines: Option<Gauge>, bytes: Option<Gauge>) -> ScopeGauge {
+    ScopeGauge {
+        scope: "comment".to_owned(),
+        message: "comment block is too long".to_owned(),
+        start: Some(start),
+        end: Some(end),
+        lines,
+        bytes,
+    }
+}
+
+fn block_violation(path: &str, scopes: Vec<ScopeGauge>) -> Violation {
+    Violation {
+        path: PathBuf::from(path),
+        language: "Rust".to_owned(),
+        lines: None,
+        bytes: None,
+        scopes,
+    }
+}
+
+#[test]
+fn text_format_names_a_block_range_and_lines() {
+    let violations = vec![block_violation(
+        "src/main.rs",
+        vec![block_scope(10, 20, Some(gauge(12, 5, 5, true)), None)],
+    )];
+    let mut buf = Vec::new();
+    print(&mut buf, &violations, Format::Text).expect("print");
+    let output = strip_ansi(&String::from_utf8(buf).expect("utf8"));
+    assert!(
+        output.contains(
+            "--- src/main.rs:10-20: comment 12 lines (limit: 5, +7 over; comment block is too long)"
+        ),
+        "{output}"
+    );
+    assert!(output.contains("+7 comment lines over limit"), "{output}");
+}
+
+#[test]
+fn text_format_names_a_block_byte_cap() {
+    let violations = vec![block_violation(
+        "src/main.rs",
+        vec![block_scope(3, 3, None, Some(gauge(60, 40, 40, true)))],
+    )];
+    let mut buf = Vec::new();
+    print(&mut buf, &violations, Format::Text).expect("print");
+    let output = strip_ansi(&String::from_utf8(buf).expect("utf8"));
+    assert!(
+        output.contains(
+            "--- src/main.rs:3-3: comment 60 bytes (bytes: 40, +20 over; comment block is too long)"
+        ),
+        "{output}"
+    );
+    assert!(output.contains("+20 comment bytes over limit"), "{output}");
+    assert!(!output.contains("comment lines over limit"), "{output}");
+}
+
+#[test]
+fn json_format_carries_the_block_range_and_both_metrics() {
+    let violations = vec![block_violation(
+        "src/main.rs",
+        vec![block_scope(
+            10,
+            20,
+            Some(gauge(12, 5, 5, true)),
+            Some(gauge(60, 40, 40, true)),
+        )],
+    )];
+    let mut buf = Vec::new();
+    print(&mut buf, &violations, Format::Json).expect("print");
+    let parsed: serde_json::Value = serde_json::from_slice(&buf).expect("valid json");
+    let scope = &parsed[0]["scopes"][0];
+    assert_eq!(scope["scope"], "comment");
+    assert_eq!(scope["start"], 10);
+    assert_eq!(scope["end"], 20);
+    assert_eq!(scope["count"], 12);
+    assert_eq!(scope["limit"], 5);
+    assert_eq!(scope["baseline-limit"], 5);
+    assert_eq!(scope["bytes"], 60);
+    assert_eq!(scope["max_bytes"], 40);
+    assert_eq!(scope["baseline-max-bytes"], 40);
+    assert_eq!(scope["message"], "comment block is too long");
+}
+
+#[test]
+fn json_format_keeps_a_file_scope_range_out() {
+    let violations = vec![make_scope_violation("src/main.rs", 42, 30)];
+    let mut buf = Vec::new();
+    print(&mut buf, &violations, Format::Json).expect("print");
+    let parsed: serde_json::Value = serde_json::from_slice(&buf).expect("valid json");
+    let scope = &parsed[0]["scopes"][0];
+    assert!(scope.get("start").is_none(), "{scope}");
+    assert!(scope.get("end").is_none(), "{scope}");
+    assert!(scope.get("bytes").is_none(), "{scope}");
+}
+
+#[test]
+fn json_format_carries_a_byte_only_block_with_its_own_threshold() {
+    let violations = vec![block_violation(
+        "src/main.rs",
+        vec![block_scope(3, 3, None, Some(gauge(60, 40, 40, true)))],
+    )];
+    let mut buf = Vec::new();
+    print(&mut buf, &violations, Format::Json).expect("print");
+    let parsed: serde_json::Value = serde_json::from_slice(&buf).expect("valid json");
+    let scope = &parsed[0]["scopes"][0];
+    assert_eq!(scope["count"], 60);
+    assert_eq!(scope["limit"], 40);
+    assert_eq!(scope["baseline-limit"], 40);
+    assert_eq!(scope["bytes"], 60);
+    assert_eq!(scope["max_bytes"], 40);
+    assert_eq!(scope["baseline-max-bytes"], 40);
+}
+
+#[test]
+fn paths_format_prints_one_file_for_two_breaching_blocks() {
+    let violations = vec![block_violation(
+        "src/main.rs",
+        vec![
+            block_scope(1, 2, Some(gauge(2, 1, 1, true)), None),
+            block_scope(4, 5, Some(gauge(2, 1, 1, true)), None),
+        ],
+    )];
     let mut buf = Vec::new();
     print(&mut buf, &violations, Format::Paths).expect("print");
     let output = String::from_utf8(buf).expect("utf8");

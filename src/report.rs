@@ -4,7 +4,7 @@ use anstyle::{AnsiColor, Style};
 use anyhow::Result;
 use serde::Serialize;
 
-use crate::checker::{Gauge, Violation};
+use crate::checker::{Gauge, ScopeGauge, Violation};
 
 const STYLE_BOLD: Style = Style::new().bold();
 const STYLE_RED: Style = AnsiColor::Red.on_default().bold();
@@ -45,10 +45,22 @@ struct JsonViolation {
 #[derive(Serialize)]
 struct JsonScopeGauge {
     scope: String,
-    count: u64,
-    limit: u64,
-    #[serde(rename = "baseline-limit")]
-    baseline_limit: u64,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    start: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    end: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    count: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    limit: Option<u64>,
+    #[serde(rename = "baseline-limit", skip_serializing_if = "Option::is_none")]
+    baseline_limit: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    bytes: Option<u64>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    max_bytes: Option<u64>,
+    #[serde(rename = "baseline-max-bytes", skip_serializing_if = "Option::is_none")]
+    baseline_max_bytes: Option<u64>,
     message: String,
 }
 
@@ -74,6 +86,8 @@ struct Breach<'a> {
     cap: &'a str,
     /// The scope's message, printed after the numbers.
     message: Option<&'a str>,
+    /// First and last line of a block gauge, 1-based and inclusive.
+    range: Option<(u64, u64)>,
 }
 
 fn file_breaches(vv: &Violation) -> impl Iterator<Item = Breach<'_>> {
@@ -83,6 +97,7 @@ fn file_breaches(vv: &Violation) -> impl Iterator<Item = Breach<'_>> {
         unit: "lines",
         cap: "limit",
         message: None,
+        range: None,
     });
     let bytes = vv.bytes.map(|gauge| Breach {
         gauge,
@@ -90,6 +105,7 @@ fn file_breaches(vv: &Violation) -> impl Iterator<Item = Breach<'_>> {
         unit: "bytes",
         cap: "max_bytes",
         message: None,
+        range: None,
     });
     lines
         .into_iter()
@@ -98,16 +114,29 @@ fn file_breaches(vv: &Violation) -> impl Iterator<Item = Breach<'_>> {
 }
 
 fn scope_breaches(vv: &Violation) -> impl Iterator<Item = Breach<'_>> {
-    vv.scopes
-        .iter()
-        .filter(|scope| scope.gauge.breached)
-        .map(|scope| Breach {
-            gauge: scope.gauge,
+    vv.scopes.iter().flat_map(|scope| {
+        let range = scope.start.zip(scope.end);
+        let lines = scope.lines.map(|gauge| Breach {
+            gauge,
             scope: Some(&scope.scope),
             unit: "lines",
             cap: "limit",
             message: Some(&scope.message),
-        })
+            range,
+        });
+        let bytes = scope.bytes.map(|gauge| Breach {
+            gauge,
+            scope: Some(&scope.scope),
+            unit: "bytes",
+            cap: "bytes",
+            message: Some(&scope.message),
+            range,
+        });
+        lines
+            .into_iter()
+            .chain(bytes)
+            .filter(|breach| breach.gauge.breached)
+    })
 }
 
 fn total_over(violations: &[Violation], pick: fn(&Violation) -> Option<Gauge>) -> u64 {
@@ -119,12 +148,13 @@ fn total_over(violations: &[Violation], pick: fn(&Violation) -> Option<Gauge>) -
         .sum()
 }
 
-fn total_scope_over(violations: &[Violation]) -> u64 {
+fn total_scope_over(violations: &[Violation], pick: fn(&ScopeGauge) -> Option<Gauge>) -> u64 {
     violations
         .iter()
         .flat_map(|vv| &vv.scopes)
-        .filter(|scope| scope.gauge.breached)
-        .map(|scope| scope.gauge.count.saturating_sub(scope.gauge.limit))
+        .filter_map(pick)
+        .filter(|gauge| gauge.breached)
+        .map(|gauge| gauge.count.saturating_sub(gauge.limit))
         .sum()
 }
 
@@ -138,20 +168,22 @@ fn write_breach(writer: &mut dyn Write, path: &std::path::Path, breach: &Breach<
         Some(message) if !message.is_empty() => format!("; {message}"),
         _ => String::new(),
     };
+    let location = match breach.range {
+        Some((start, end)) => format!("{}:{start}-{end}", path.display()),
+        None => path.display().to_string(),
+    };
     let (unit, cap) = (breach.unit, breach.cap);
     if count > limit {
         let over = count - limit;
         writeln!(
             writer,
-            "{STYLE_RED}---{reset} {STYLE_BOLD}{}{reset}: {label}{count} {unit} ({cap}: {limit}, {STYLE_YELLOW}+{over} over{reset}{note})",
-            path.display(),
+            "{STYLE_RED}---{reset} {STYLE_BOLD}{location}{reset}: {label}{count} {unit} ({cap}: {limit}, {STYLE_YELLOW}+{over} over{reset}{note})",
         )?;
     } else {
         let pct = count.saturating_mul(100).checked_div(limit).unwrap_or(100);
         writeln!(
             writer,
-            "{STYLE_YELLOW}~~~{reset} {STYLE_BOLD}{}{reset}: {label}{count} {unit} ({cap}: {limit}, {STYLE_YELLOW}{pct}% of limit{reset}{note})",
-            path.display(),
+            "{STYLE_YELLOW}~~~{reset} {STYLE_BOLD}{location}{reset}: {label}{count} {unit} ({cap}: {limit}, {STYLE_YELLOW}{pct}% of limit{reset}{note})",
         )?;
     }
     Ok(())
@@ -180,15 +212,32 @@ fn print_text(writer: &mut dyn Write, violations: &[Violation]) -> Result<()> {
         if bytes_over > 0 {
             writeln!(writer, "{STYLE_RED}+{bytes_over} bytes over limit.{reset}")?;
         }
-        let scopes_over = total_scope_over(violations);
-        if scopes_over > 0 {
+        let scope_lines_over = total_scope_over(violations, |scope| scope.lines);
+        if scope_lines_over > 0 {
             writeln!(
                 writer,
-                "{STYLE_RED}+{scopes_over} comment lines over limit.{reset}"
+                "{STYLE_RED}+{scope_lines_over} comment lines over limit.{reset}"
+            )?;
+        }
+        let scope_bytes_over = total_scope_over(violations, |scope| scope.bytes);
+        if scope_bytes_over > 0 {
+            writeln!(
+                writer,
+                "{STYLE_RED}+{scope_bytes_over} comment bytes over limit.{reset}"
             )?;
         }
     }
     Ok(())
+}
+
+/// The gauge a scope entry reports as its primary measurement: the breached
+/// metric, else the line metric, else the byte metric.
+fn primary_gauge(scope: &ScopeGauge) -> Option<Gauge> {
+    match (scope.lines, scope.bytes) {
+        (Some(lines), Some(bytes)) if !lines.breached && bytes.breached => Some(bytes),
+        (Some(lines), _) => Some(lines),
+        (None, bytes) => bytes,
+    }
 }
 
 fn print_json(writer: &mut dyn Write, violations: &[Violation]) -> Result<()> {
@@ -206,12 +255,20 @@ fn print_json(writer: &mut dyn Write, violations: &[Violation]) -> Result<()> {
             scopes: vv
                 .scopes
                 .iter()
-                .map(|scope| JsonScopeGauge {
-                    scope: scope.scope.clone(),
-                    count: scope.gauge.count,
-                    limit: scope.gauge.limit,
-                    baseline_limit: scope.gauge.baseline_limit,
-                    message: scope.message.clone(),
+                .map(|scope| {
+                    let primary = primary_gauge(scope);
+                    JsonScopeGauge {
+                        scope: scope.scope.clone(),
+                        start: scope.start,
+                        end: scope.end,
+                        count: primary.map(|gg| gg.count),
+                        limit: primary.map(|gg| gg.limit),
+                        baseline_limit: primary.map(|gg| gg.baseline_limit),
+                        bytes: scope.bytes.map(|gg| gg.count),
+                        max_bytes: scope.bytes.map(|gg| gg.limit),
+                        baseline_max_bytes: scope.bytes.map(|gg| gg.baseline_limit),
+                        message: scope.message.clone(),
+                    }
                 })
                 .collect(),
         })
