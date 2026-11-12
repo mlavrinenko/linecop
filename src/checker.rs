@@ -1,8 +1,10 @@
 use std::path::{Path, PathBuf};
 
+use anyhow::{Result, bail};
 use ignore::gitignore::Gitignore;
+use tokei::LanguageType;
 
-use crate::config::{Cap, Config, CountMode, compile_pattern};
+use crate::config::{Cap, Config, CountMode, Per, compile_pattern};
 use crate::counter::FileStats;
 
 /// A measured count held against its cap.
@@ -37,7 +39,18 @@ impl Gauge {
     }
 }
 
-/// A file that breaches its line limit, its byte cap, or both.
+/// A scope's measured count against its cap, with the scope's message.
+#[derive(Debug, Clone)]
+pub struct ScopeGauge {
+    /// The scope's name, e.g. `comments`.
+    pub scope: String,
+    /// The message reported when the scope breaches.
+    pub message: String,
+    /// The measured count and its cap.
+    pub gauge: Gauge,
+}
+
+/// A file that breaches its line limit, its byte cap, or a scope cap.
 #[derive(Debug, Clone)]
 pub struct Violation {
     /// Path to the offending file.
@@ -48,12 +61,15 @@ pub struct Violation {
     pub lines: Option<Gauge>,
     /// Byte count against `max_bytes`; `None` when no override sets one.
     pub bytes: Option<Gauge>,
+    /// Per-scope gauges; empty when no scope cap applies to the file.
+    pub scopes: Vec<ScopeGauge>,
 }
 
 /// A compiled override rule ready for matching.
 struct CompiledOverride {
     matcher: Gitignore,
     file: Cap,
+    comments: Option<u64>,
     exclude: bool,
 }
 
@@ -66,6 +82,7 @@ impl CompiledOverride {
                 compile_pattern(&ovr.pattern).ok().map(|matcher| Self {
                     matcher,
                     file: ovr.file_cap(),
+                    comments: ovr.comments.and_then(|cap| cap.lines),
                     exclude: ovr.exclude,
                 })
             })
@@ -84,6 +101,7 @@ impl CompiledOverride {
 struct Caps {
     lines: Option<u64>,
     bytes: Option<u64>,
+    comments: Option<u64>,
 }
 
 /// Selects the line count based on the configured count mode.
@@ -108,42 +126,65 @@ fn match_path(path: &Path, base: Option<&Path>) -> Option<PathBuf> {
 }
 
 /// Finds the caps for a file, or `None` when it is excluded. The first
-/// matching override wins; a `file` field it leaves unset falls back to the
-/// language's `file` cap.
+/// matching override wins; a cap it leaves unset falls back to the language's
+/// cap for that scope.
 fn effective_caps(
     file: &FileStats,
     config: &Config,
     compiled: &[CompiledOverride],
 ) -> Option<Caps> {
-    let language = config.base_file_cap(&file.language);
+    let base = config.base_file_cap(&file.language);
+    let language_comments = config
+        .limits
+        .get(&file.language)
+        .and_then(|caps| caps.comments)
+        .and_then(|cap| cap.lines);
+    let enforce_comments = config
+        .scope("comments")
+        .is_some_and(|scope| scope.per == Per::File);
     let path = match_path(&file.path, config.base_dir.as_deref());
     let matched = path.and_then(|path| compiled.iter().find(|ovr| ovr.matches(&path)));
     match matched {
         Some(ovr) if ovr.exclude => None,
         Some(ovr) => {
-            let caps = ovr.file.overlay(language);
+            let file = ovr.file.overlay(base);
             Some(Caps {
-                lines: caps.lines,
-                bytes: caps.bytes,
+                lines: file.lines,
+                bytes: file.bytes,
+                comments: if enforce_comments {
+                    ovr.comments.or(language_comments)
+                } else {
+                    None
+                },
             })
         }
         None => Some(Caps {
-            lines: language.lines,
-            bytes: language.bytes,
+            lines: base.lines,
+            bytes: base.bytes,
+            comments: if enforce_comments {
+                language_comments
+            } else {
+                None
+            },
         }),
     }
 }
 
 /// Checks all files against their caps and returns violations.
 ///
-/// `baseline` is a percentage (1-100) applied to line limits and byte caps
-/// alike. At 100, a file is reported only when it strictly exceeds a cap
-/// (backward-compatible default). Below 100, files at or above `baseline`
-/// percent of a cap are reported.
+/// `baseline` is a percentage (1-100) applied to line limits, byte caps and
+/// scope caps alike. At 100, a file is reported only when it strictly exceeds
+/// a cap (backward-compatible default). Below 100, files at or above
+/// `baseline` percent of a cap are reported.
 ///
 /// Glob patterns from overrides are compiled once upfront for efficiency.
 /// Invalid patterns are skipped (they are validated at config load time).
-pub fn check(files: &[FileStats], config: &Config, baseline: u8) -> Vec<Violation> {
+///
+/// # Errors
+///
+/// Returns an error when an effective `comments` cap reaches a literate
+/// language, whose prose tokei counts as comments.
+pub fn check(files: &[FileStats], config: &Config, baseline: u8) -> Result<Vec<Violation>> {
     let compiled = CompiledOverride::compile_all(config);
 
     let mut violations = Vec::new();
@@ -157,17 +198,64 @@ pub fn check(files: &[FileStats], config: &Config, baseline: u8) -> Vec<Violatio
         let bytes = caps
             .bytes
             .map(|limit| Gauge::new(file.bytes, limit, baseline));
-        if lines.iter().chain(&bytes).any(|gauge| gauge.breached) {
+        let scopes = comment_gauges(file, caps.comments, config, baseline)?;
+        if lines.iter().chain(&bytes).any(|gauge| gauge.breached)
+            || scopes.iter().any(|scope| scope.gauge.breached)
+        {
             violations.push(Violation {
                 path: file.path.clone(),
                 language: file.language.clone(),
                 lines,
                 bytes,
+                scopes,
             });
         }
     }
-    violations
+    Ok(violations)
 }
 
+/// Gauges the `comments` scope from tokei's comment-line count.
+///
+/// A literate language is rejected before measuring: tokei counts its prose
+/// as comments, so a total comment cap there would be a line count in
+/// disguise.
+fn comment_gauges(
+    file: &FileStats,
+    limit: Option<u64>,
+    config: &Config,
+    baseline: u8,
+) -> Result<Vec<ScopeGauge>> {
+    let Some(limit) = limit else {
+        return Ok(Vec::new());
+    };
+    if is_literate(&file.language) {
+        bail!(
+            "{}: `comments` measures comment lines per file, which is not \
+             supported for the literate language {:?}; tokei counts its prose \
+             as comments",
+            file.path.display(),
+            file.language,
+        );
+    }
+    let Some(scope) = config.scope("comments") else {
+        return Ok(Vec::new());
+    };
+    Ok(vec![ScopeGauge {
+        scope: "comments".to_owned(),
+        message: scope.message,
+        gauge: Gauge::new(file.comments, limit, baseline),
+    }])
+}
+
+/// Whether tokei treats a language as literate: prose rather than code, so
+/// its comment count is not a comment-line count.
+fn is_literate(language: &str) -> bool {
+    language
+        .parse::<LanguageType>()
+        .is_ok_and(LanguageType::is_literate)
+}
+
+#[cfg(test)]
+mod comments_tests;
 #[cfg(test)]
 mod tests;

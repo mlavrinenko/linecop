@@ -279,4 +279,22 @@ mod tests {
         assert_eq!(stats.len(), 1, "the scope-only cap reaches Python");
         assert_eq!(stats[0].language, "Python");
     }
+
+    /// tokei counts a blank line inside a block comment as a comment, a
+    /// trailing comment after code as code, and the code-sharing first line of
+    /// a trailing block comment as code while its continuation lines count.
+    #[test]
+    fn comments_follow_tokei_line_rules() {
+        let dir = tempfile::tempdir().expect("tempdir");
+        let source = "/* head\n\n*/\nint x; /* note\nmore */\nint y; // tail\n";
+        std::fs::write(dir.path().join("notes.c"), source).expect("write");
+
+        let config = make_config(&[("C", 500)], vec![], CountMode::Total);
+        let stats = count(dir.path(), &config).expect("count");
+
+        assert_eq!(stats.len(), 1);
+        assert_eq!(stats[0].code, 2);
+        assert_eq!(stats[0].comments, 4);
+        assert_eq!(stats[0].total, 6);
+    }
 }

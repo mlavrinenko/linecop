@@ -79,7 +79,7 @@ pub fn run(path: Option<&Path>, opts: &RunOptions<'_>) -> Result<bool> {
         _ => start.to_path_buf(),
     };
     let files = counter::count(&scan, &cfg)?;
-    let violations = checker::check(&files, &cfg, opts.baseline);
+    let violations = checker::check(&files, &cfg, opts.baseline)?;
 
     if !opts.quiet {
         let mut stdout = anstream::stdout().lock();

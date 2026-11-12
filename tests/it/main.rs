@@ -1,4 +1,5 @@
 mod cli;
+mod comment_totals;
 mod common;
 mod config_discovery;
 mod config_root;

@@ -3,7 +3,7 @@
 #show: task.with(
   title: "Enforce total comment caps from tokei",
   kind: "feat",
-  status: proposed(2026, 11, 12),
+  status: wip(2026, 11, 13),
   difficulty: 3,
   links: parent("cap-comment-blocks-and-total-comments.typ")
     + depends-on("add-scope-keyed-caps-to-limits-and-overrides.typ"),
