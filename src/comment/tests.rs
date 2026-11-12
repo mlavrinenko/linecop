@@ -41,7 +41,7 @@ fn block_comments_count_every_line() {
     let block = only("/* one\n   two */\nfn main() {}\n", Gap::Any);
     assert_eq!(
         block,
-        expect_block(1, 2, 2, byte_len("/* one\n   two */")),
+        expect_block(1, 2, 2, byte_len("/* one") + byte_len("   two */")),
         "delimiters and inner text are bytes, the newline is not"
     );
 }
@@ -53,7 +53,7 @@ fn a_leading_blank_line_offsets_the_range() {
 }
 
 #[test]
-fn rust_doc_comments_are_one_node_not_marker_children() {
+fn rust_doc_comments_are_one_block_not_marker_children() {
     let source = "/// docs\n/// more\nfn f() {}\n";
     let block = only(source, Gap::Any);
     assert_eq!(
@@ -90,7 +90,7 @@ fn a_blank_line_inside_a_block_comment_counts() {
     let block = only(source, Gap::Any);
     assert_eq!(
         block,
-        expect_block(1, 3, 3, byte_len("/* one\n\n   two */")),
+        expect_block(1, 3, 3, byte_len("/* one") + byte_len("   two */")),
         "the blank line is comment, the gap is not"
     );
 }
@@ -145,13 +145,24 @@ fn whitespace_only_lines_are_blank_gaps() {
 }
 
 #[test]
-fn a_trailing_block_comment_contributes_its_continuation_lines() {
+fn a_trailing_block_comment_starts_after_code() {
     let source = "int x; /* note\nmore */\n";
     let block = only(source, Gap::Any);
     assert_eq!(
         block,
-        expect_block(2, 2, 1, byte_len("/* note\nmore */")),
-        "the code-sharing first line is not comment"
+        expect_block(2, 2, 1, byte_len("more */")),
+        "the code-sharing first line and its comment text do not count"
+    );
+}
+
+#[test]
+fn a_block_comment_ending_on_a_code_line_stops_at_its_last_comment_line() {
+    let source = "/* one\n   two */ int x;\n";
+    let block = only(source, Gap::Any);
+    assert_eq!(
+        block,
+        expect_block(1, 1, 1, byte_len("/* one")),
+        "the code-sharing end line and its comment text do not count"
     );
 }
 
@@ -182,14 +193,81 @@ fn bytes_are_utf8_bytes_not_characters() {
 }
 
 #[test]
-fn explicit_display_names_map_to_their_grammar() {
+fn crlf_line_endings_keep_ranges_and_bytes() {
+    let block = only("// one\r\n// two\r\n", Gap::Any);
+    assert_eq!(block, expect_block(1, 2, 2, 12));
+}
+
+#[test]
+fn a_file_without_a_final_newline_keeps_its_last_comment() {
+    let block = only("// one", Gap::Any);
+    assert_eq!(block, expect_block(1, 1, 1, byte_len("// one")));
+}
+
+#[test]
+fn a_utf8_bom_before_a_line_comment_is_ignored() {
+    let source = "\u{feff}// one\nfn main() {}\n";
+    let block = only(source, Gap::Any);
+    assert_eq!(block, expect_block(1, 1, 1, byte_len("// one")));
+}
+
+#[test]
+fn a_utf8_bom_before_a_block_comment_is_ignored() {
+    let source = "\u{feff}/* one */\nfn main() {}\n";
+    let block = only(source, Gap::Any);
+    assert_eq!(block, expect_block(1, 1, 1, byte_len("/* one */")));
+}
+
+#[test]
+fn a_trailing_doc_comment_does_not_leak_bytes_into_the_next_block() {
+    let found = blocks("let x = 1; /// trailing\n// next\n", Gap::Any);
+    assert_eq!(found, vec![expect_block(2, 2, 1, byte_len("// next"))]);
+}
+
+#[test]
+fn a_whitespace_only_line_inside_a_block_comment_counts_as_comment() {
+    let source = "/* one\n   \n   two */\n";
+    let block = only(source, Gap::Any);
+    assert_eq!(
+        block,
+        expect_block(
+            1,
+            3,
+            3,
+            byte_len("/* one") + byte_len("   ") + byte_len("   two */")
+        )
+    );
+}
+
+#[test]
+fn many_comments_are_classified_and_counted() {
+    let count: u64 = 5_000;
+    let source = "// c\n".repeat(usize::try_from(count).expect("count"));
+    let block = only(&source, Gap::Any);
+    assert_eq!(block.start, 1);
+    assert_eq!(block.end, count);
+    assert_eq!(block.lines, count);
+    assert_eq!(block.bytes, count * 4);
+}
+
+#[test]
+fn display_names_without_aliases_map_to_their_grammar() {
     let cases = [
         ("C#", SupportLang::CSharp),
-        ("C++", SupportLang::Cpp),
         ("C Header", SupportLang::C),
         ("C++ Header", SupportLang::Cpp),
-        ("JSX", SupportLang::JavaScript),
-        ("TSX", SupportLang::Tsx),
+    ];
+    for (name, expected) in cases {
+        assert_eq!(grammar_for(name), Some(expected), "{name}");
+    }
+}
+
+#[test]
+fn shell_names_map_to_the_bash_grammar() {
+    let cases = [
+        ("Shell", SupportLang::Bash),
+        ("Zsh", SupportLang::Bash),
+        ("Korn shell", SupportLang::Bash),
     ];
     for (name, expected) in cases {
         assert_eq!(grammar_for(name), Some(expected), "{name}");
@@ -201,6 +279,7 @@ fn tokei_names_that_round_trip_through_aliases_map() {
     let cases = [
         ("BASH", SupportLang::Bash),
         ("C", SupportLang::C),
+        ("C++", SupportLang::Cpp),
         ("CSS", SupportLang::Css),
         ("Dart", SupportLang::Dart),
         ("Elixir", SupportLang::Elixir),
@@ -210,6 +289,7 @@ fn tokei_names_that_round_trip_through_aliases_map() {
         ("HTML", SupportLang::Html),
         ("Java", SupportLang::Java),
         ("JavaScript", SupportLang::JavaScript),
+        ("JSX", SupportLang::JavaScript),
         ("Kotlin", SupportLang::Kotlin),
         ("Lua", SupportLang::Lua),
         ("Nix", SupportLang::Nix),
@@ -220,6 +300,7 @@ fn tokei_names_that_round_trip_through_aliases_map() {
         ("Scala", SupportLang::Scala),
         ("Solidity", SupportLang::Solidity),
         ("Swift", SupportLang::Swift),
+        ("TSX", SupportLang::Tsx),
         ("TypeScript", SupportLang::TypeScript),
         ("YAML", SupportLang::Yaml),
         ("Zig", SupportLang::Zig),

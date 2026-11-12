@@ -21,21 +21,24 @@ pub struct CommentBlock {
     pub end: u64,
     /// Comment lines inside the block, blank lines in block comments included.
     pub lines: u64,
-    /// Bytes of the comment nodes' text, delimiters included.
+    /// Bytes of comment text on the block's counted lines, delimiters included,
+    /// code-sharing portions, line terminators and gap whitespace excluded.
     pub bytes: u64,
 }
 
-/// Tokei display names that [`SupportLang::from_str`] does not know.
+/// Tokei display names that [`SupportLang::from_str`] does not resolve.
+/// `C++`, `JSX`, and `TSX` round-trip through aliases; the shell names share
+/// the Bash grammar.
 const EXPLICIT: &[(&str, SupportLang)] = &[
     ("C#", SupportLang::CSharp),
-    ("C++", SupportLang::Cpp),
     ("C Header", SupportLang::C),
     ("C++ Header", SupportLang::Cpp),
-    ("JSX", SupportLang::JavaScript),
-    ("TSX", SupportLang::Tsx),
+    ("Korn shell", SupportLang::Bash),
+    ("Shell", SupportLang::Bash),
+    ("Zsh", SupportLang::Bash),
 ];
 
-/// The ast-grep grammar for a tokei language whose grammar has comment nodes.
+/// The ast-grep grammar for a tokei language in the comment-cap table.
 #[must_use]
 pub fn grammar_for(language: &str) -> Option<SupportLang> {
     let grammar = EXPLICIT
@@ -70,120 +73,116 @@ pub fn require(language: &str, scope: &str) -> Result<SupportLang> {
 ///
 /// # Errors
 ///
-/// Returns an error when the language has no comment grammar, the file is not
-/// UTF-8, or the grammar cannot parse it.
+/// Returns an error when the language has no comment grammar, the file cannot
+/// be read, or the grammar cannot parse it.
 pub fn extract(path: &Path, language: &str, gap: Gap) -> Result<Vec<CommentBlock>> {
     let grammar = require(language, "comment")?;
-    let source = fs::read_to_string(path)
-        .with_context(|| format!("failed to read {} as UTF-8", path.display()))?;
+    let source =
+        fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
     extract_from_source(&source, grammar, gap)
         .with_context(|| format!("failed to parse comments in {}", path.display()))
 }
 
 fn extract_from_source(source: &str, grammar: SupportLang, gap: Gap) -> Result<Vec<CommentBlock>> {
+    let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     let doc = StrDoc::try_new(source, grammar).map_err(|err| anyhow!("{err}"))?;
     let root = ast_grep_core::AstGrep::doc(doc);
-    let mut raw = Vec::new();
-    collect_comments(&root.root(), &mut raw);
-    Ok(build_blocks(source, raw, gap))
+    let ranges = merge_overlaps(collect_comments(&root.root()));
+    Ok(build_blocks(source, &ranges, gap))
 }
 
-/// A comment node's byte range and 0-based line span.
-#[derive(Debug, Clone)]
-struct RawComment {
-    range: Range<usize>,
-    start_row: usize,
-    end_row: usize,
-    bytes: u64,
-}
-
-impl RawComment {
-    fn new(node: &Node<'_, StrDoc<SupportLang>>) -> Self {
-        let (start_row, _) = node.start_pos().byte_point();
-        let (end_row, _) = node.end_pos().byte_point();
-        // Some grammars put the line terminator inside a line comment's node.
-        let text = node.text();
-        let bytes = text.trim_end_matches(['\r', '\n']).len();
-        Self {
-            range: node.range(),
-            start_row,
-            end_row,
-            bytes: as_u64(bytes),
-        }
-    }
-
-    fn bytes(&self) -> u64 {
-        self.bytes
-    }
-}
-
-/// Collects the outermost comment nodes, leaving nested ones out.
-fn collect_comments(node: &Node<'_, StrDoc<SupportLang>>, out: &mut Vec<RawComment>) {
-    if node.kind().contains("comment") {
-        out.push(RawComment::new(node));
-        return;
-    }
-    for child in node.children() {
-        collect_comments(&child, out);
-    }
-}
-
-/// Sorts comment nodes and folds overlapping ranges together.
-fn merge_overlaps(mut raw: Vec<RawComment>) -> Vec<RawComment> {
-    raw.sort_unstable_by_key(|comment| (comment.range.start, comment.range.end));
-    let mut merged: Vec<RawComment> = Vec::with_capacity(raw.len());
-    for comment in raw {
-        if let Some(last) = merged.last_mut()
-            && comment.range.start < last.range.end
-        {
-            last.range.end = last.range.end.max(comment.range.end);
-            last.end_row = last.end_row.max(comment.end_row);
+/// Collects the outermost comment node ranges, leaving nested ones out.
+fn collect_comments(root: &Node<'_, StrDoc<SupportLang>>) -> Vec<Range<usize>> {
+    let mut ranges = Vec::new();
+    let mut work = vec![root.clone()];
+    while let Some(node) = work.pop() {
+        if node.kind().contains("comment") {
+            ranges.push(node.range());
             continue;
         }
-        merged.push(comment);
+        work.extend(node.children());
+    }
+    ranges
+}
+
+/// Sorts comment ranges and folds overlapping ones together.
+fn merge_overlaps(mut ranges: Vec<Range<usize>>) -> Vec<Range<usize>> {
+    ranges.sort_unstable_by_key(|range| (range.start, range.end));
+    let mut merged: Vec<Range<usize>> = Vec::with_capacity(ranges.len());
+    for range in ranges {
+        if let Some(last) = merged.last_mut()
+            && range.start < last.end
+        {
+            last.end = last.end.max(range.end);
+            continue;
+        }
+        merged.push(range);
     }
     merged
 }
 
-/// A run of comment lines before byte attribution.
+/// One line's comment status and the bytes of comment text on it.
+struct LineScan {
+    comment: bool,
+    bytes: u64,
+}
+
+/// A run of comment lines before conversion to a [`CommentBlock`].
 struct LineBlock {
     start_row: usize,
     end_row: usize,
     lines: u64,
+    bytes: u64,
 }
 
 impl LineBlock {
-    fn at(row: usize) -> Self {
+    fn at(row: usize, bytes: u64) -> Self {
         Self {
             start_row: row,
             end_row: row,
             lines: 1,
+            bytes,
+        }
+    }
+
+    fn push(&mut self, row: usize, bytes: u64) {
+        self.end_row = row;
+        self.lines += 1;
+        self.bytes += bytes;
+    }
+
+    fn into_block(self) -> CommentBlock {
+        CommentBlock {
+            start: as_u64(self.start_row + 1),
+            end: as_u64(self.end_row + 1),
+            lines: self.lines,
+            bytes: self.bytes,
         }
     }
 }
 
 /// Builds blocks from comment lines, joining nodes separated by blank gaps.
-fn build_blocks(source: &str, raw: Vec<RawComment>, gap: Gap) -> Vec<CommentBlock> {
-    let raw = merge_overlaps(raw);
-    if raw.is_empty() {
+fn build_blocks(source: &str, ranges: &[Range<usize>], gap: Gap) -> Vec<CommentBlock> {
+    if ranges.is_empty() {
         return Vec::new();
     }
     let lines: Vec<&str> = source.split('\n').collect();
-    let starts = line_starts(source);
-    let comment: Vec<bool> = lines
+    let starts = line_starts(&lines);
+    let scans: Vec<LineScan> = lines
         .iter()
-        .zip(&starts)
-        .enumerate()
-        .map(|(row, (line, &start))| is_comment_line(line, start, row, &raw))
+        .zip(starts)
+        .map(|(line, start)| scan_line(line, start, ranges))
         .collect();
-    let grouped = group_lines(&comment, &lines, gap);
-    with_bytes(&raw, &comment, &grouped)
+    group_lines(&scans, &lines, gap)
+        .into_iter()
+        .map(LineBlock::into_block)
+        .collect()
 }
 
-fn line_starts(source: &str) -> Vec<usize> {
-    let mut starts = Vec::new();
+fn line_starts(lines: &[&str]) -> Vec<usize> {
+    let mut starts = Vec::with_capacity(lines.len());
     let mut offset = 0;
-    for line in source.split('\n') {
+    for line in lines {
         starts.push(offset);
         offset += line.len() + 1;
     }
@@ -192,34 +191,62 @@ fn line_starts(source: &str) -> Vec<usize> {
 
 /// Whether `line` holds nothing but comment text and whitespace. A blank line
 /// inside a multi-line comment counts; a blank line between nodes does not.
-fn is_comment_line(line: &str, start: usize, row: usize, raw: &[RawComment]) -> bool {
-    if line.trim().is_empty() {
-        return raw
-            .iter()
-            .any(|comment| comment.start_row < row && row < comment.end_row);
+fn scan_line(line: &str, start: usize, ranges: &[Range<usize>]) -> LineScan {
+    let content = line.strip_suffix('\r').unwrap_or(line);
+    let comment = if content.trim().is_empty() {
+        covered(start, ranges)
+    } else {
+        content
+            .char_indices()
+            .all(|(offset, ch)| ch.is_whitespace() || covered(start + offset, ranges))
+    };
+    LineScan {
+        comment,
+        bytes: if comment {
+            comment_bytes(content, start, ranges)
+        } else {
+            0
+        },
     }
-    line.char_indices()
-        .all(|(offset, ch)| ch.is_whitespace() || covered(start + offset, raw))
 }
 
-fn covered(offset: usize, raw: &[RawComment]) -> bool {
-    raw.iter().any(|comment| comment.range.contains(&offset))
+/// Finds the range holding `offset` by binary search over the sorted ranges.
+fn covered(offset: usize, ranges: &[Range<usize>]) -> bool {
+    let index = ranges.partition_point(|range| range.end <= offset);
+    ranges.get(index).is_some_and(|range| range.start <= offset)
 }
 
-fn group_lines(comment: &[bool], lines: &[&str], gap: Gap) -> Vec<LineBlock> {
+/// Sums the comment bytes on one line, skipping indentation, code and the line
+/// terminator. Whitespace inside a block comment is comment text.
+fn comment_bytes(line: &str, start: usize, ranges: &[Range<usize>]) -> u64 {
+    let end = start + line.len();
+    let mut index = ranges.partition_point(|range| range.end <= start);
+    let mut bytes = 0;
+    while let Some(range) = ranges.get(index) {
+        if range.start >= end {
+            break;
+        }
+        let from = range.start.max(start);
+        let to = range.end.min(end);
+        if from < to {
+            bytes += as_u64(to - from);
+        }
+        index += 1;
+    }
+    bytes
+}
+
+fn group_lines(scans: &[LineScan], lines: &[&str], gap: Gap) -> Vec<LineBlock> {
     let mut grouped = Vec::new();
     let mut current: Option<LineBlock> = None;
-    for (row, &is_comment) in comment.iter().enumerate() {
-        if !is_comment {
+    for (row, scan) in scans.iter().enumerate() {
+        if !scan.comment {
             continue;
         }
         match current.as_mut() {
-            Some(block) if joins(block.end_row, row, lines, gap) => {
-                block.end_row = row;
-                block.lines += 1;
-            }
+            Some(block) if joins(block.end_row, row, lines, gap) => block.push(row, scan.bytes),
             _ => {
-                if let Some(block) = current.replace(LineBlock::at(row)) {
+                if let Some(block) = current.replace(LineBlock::at(row, scan.bytes)) {
                     grouped.push(block);
                 }
             }
@@ -246,36 +273,6 @@ fn joins(previous: usize, next: usize, lines: &[&str], gap: Gap) -> bool {
         && lines
             .get(previous + 1..next)
             .is_some_and(|between| between.iter().all(|line| line.trim().is_empty()))
-}
-
-/// Adds node bytes to the block holding the node's first comment line.
-fn with_bytes(raw: &[RawComment], comment: &[bool], grouped: &[LineBlock]) -> Vec<CommentBlock> {
-    let mut bytes = vec![0_u64; grouped.len()];
-    for node in raw {
-        let Some(first) = first_comment_row(node, comment) else {
-            continue;
-        };
-        let index = grouped
-            .iter()
-            .position(|block| block.start_row <= first && first <= block.end_row);
-        if let Some(slot) = index.and_then(|index| bytes.get_mut(index)) {
-            *slot += node.bytes();
-        }
-    }
-    grouped
-        .iter()
-        .zip(bytes)
-        .map(|(block, bytes)| CommentBlock {
-            start: as_u64(block.start_row + 1),
-            end: as_u64(block.end_row + 1),
-            lines: block.lines,
-            bytes,
-        })
-        .collect()
-}
-
-fn first_comment_row(node: &RawComment, comment: &[bool]) -> Option<usize> {
-    (node.start_row..=node.end_row).find(|&row| comment.get(row).copied().unwrap_or(false))
 }
 
 fn as_u64(value: usize) -> u64 {

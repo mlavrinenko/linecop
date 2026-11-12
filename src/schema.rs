@@ -8,10 +8,12 @@ use schemars::schema_for;
 pub(crate) fn language_limits_schema(generator: &mut SchemaGenerator) -> schemars::Schema {
     let value_schema = generator.subschema_for::<crate::config::ScopeCaps>();
 
-    let names: Vec<serde_json::Value> = tokei::LanguageType::list()
+    let mut names: Vec<String> = tokei::LanguageType::list()
         .iter()
-        .map(|(lt, _)| serde_json::Value::String(lt.name().to_owned()))
+        .map(|(lt, _)| lt.name().to_owned())
         .collect();
+    names.sort_unstable();
+    let names: Vec<serde_json::Value> = names.into_iter().map(serde_json::Value::String).collect();
 
     let mut schema: schemars::Schema = serde_json::json!({
         "description": "Per-language line limits. Keys are tokei language names (e.g. \"Rust\", \"Python\").",
