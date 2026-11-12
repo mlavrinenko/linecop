@@ -3,7 +3,7 @@
 #show: task.with(
   title: "Document scoped limits and comment caps",
   kind: "docs",
-  status: proposed(2026, 11, 12),
+  status: done(2026, 11, 13),
   difficulty: 2,
   links: parent("cap-comment-blocks-and-total-comments.typ")
     + depends-on("enforce-comment-block-caps-with-line-ranges.typ"),
