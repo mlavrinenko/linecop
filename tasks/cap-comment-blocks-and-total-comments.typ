@@ -3,7 +3,7 @@
 #show: task.with(
   title: "Cap comment blocks and total comments",
   kind: "milestone",
-  status: proposed(2026, 11, 12),
+  status: wip(2026, 11, 13),
   difficulty: 6,
 )
 
