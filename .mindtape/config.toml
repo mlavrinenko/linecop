@@ -40,6 +40,9 @@ to = ["wip", "cancelled"]
 value = "wip"
 glyph = "🔨"
 color = "yellow"
+# A task with unfinished `depends-on` targets cannot start. A milestone can
+# still start over open children; `done` is where those children must be done.
+unblocked = true
 to = ["blocked", "done", "cancelled"]
 
 # Blocked is not terminal: the work is still live, it just cannot proceed.
@@ -54,6 +57,7 @@ value = "done"
 glyph = "✅"
 color = "green"
 terminal = true
+unblocked = true
 to = ["wip"]
 
 # A sink: nothing leaves `cancelled` without `--force`.
