@@ -68,8 +68,7 @@ pub fn require(language: &str, scope: &str) -> Result<SupportLang> {
     })
 }
 
-/// Extracts merged comment blocks from a file tokei counts as `language`,
-/// naming `scope` in errors.
+/// Extracts merged comment blocks, naming `scope` in errors.
 ///
 /// # Errors
 /// Fails when the language has no grammar, or the file is unreadable or unparsable.

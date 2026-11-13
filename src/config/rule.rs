@@ -119,8 +119,7 @@ impl JsonSchema for Apply {
 /// Validates every rule's shape and names.
 ///
 /// # Errors
-/// Fails on an empty `where`, an empty restriction name, an empty or repeated
-/// `apply` array, `ignore` inside an array, or an unknown restriction.
+/// Fails on an empty `where`, a malformed `apply`, or an unknown restriction.
 pub(super) fn validate(config: &Config) -> Result<()> {
     for (idx, rule) in config.rules.iter().enumerate() {
         let location = format!("rule #{}", idx + 1);

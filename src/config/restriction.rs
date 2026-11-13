@@ -10,8 +10,7 @@ pub type Restriction = CapSet;
 /// Validates one cap set.
 ///
 /// # Errors
-/// Fails on an unknown scope name, a cap that sets neither `lines` nor `bytes`,
-/// or a `bytes` cap on a per-file comment measure.
+/// Fails on an unknown scope, a cap with no count, or `bytes` on a per-file measure.
 pub(super) fn validate_cap_set(config: &Config, caps: &CapSet, location: &str) -> Result<()> {
     for (name, value) in caps {
         let scope = config.scope(name);
@@ -37,8 +36,7 @@ pub(super) fn validate_cap_set(config: &Config, caps: &CapSet, location: &str) -
 /// Validates every named restriction.
 ///
 /// # Errors
-/// Fails on an empty or reserved name, a restriction that sets no cap, or a
-/// cap set [`validate_cap_set`] rejects.
+/// Fails on an empty or reserved name, an empty restriction, or a rejected cap set.
 pub(super) fn validate_restrictions(config: &Config) -> Result<()> {
     for (name, caps) in &config.restrictions {
         if name.trim().is_empty() {

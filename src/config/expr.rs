@@ -7,12 +7,10 @@ use tokei::LanguageType;
 use super::Config;
 use super::group::is_name;
 
-/// Validates every rule's `where`, naming the rule in each error.
+/// Validates every rule's `where`, naming the rule on failure.
 ///
 /// # Errors
-/// Fails on an expression evalexpr cannot parse, an operator outside
-/// variables, parentheses, `&&`, `||` and `!`, or an unknown group or
-/// language reference.
+/// Fails on an unparsable or disallowed expression, or unknown group or language.
 pub(super) fn validate(config: &Config) -> Result<()> {
     for (idx, rule) in config.rules.iter().enumerate() {
         let location = format!("rule #{}", idx + 1);

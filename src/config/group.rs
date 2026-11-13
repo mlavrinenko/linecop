@@ -39,12 +39,10 @@ struct CompiledSelector {
 }
 
 impl CompiledGroup {
-    /// Compiles every selector: paths become `.gitignore` matchers and
-    /// languages become tokei types.
+    /// Compiles selectors: paths become `.gitignore` matchers, languages types.
     ///
     /// # Errors
-    /// Fails on an empty selector, an invalid path, an empty language, or a
-    /// language tokei does not know.
+    /// Fails on an empty or invalid selector, path or language.
     pub fn compile(group: &Group) -> Result<Self> {
         let mut selectors = Vec::with_capacity(group.len());
         for (idx, selector) in group.iter().enumerate() {
@@ -120,11 +118,10 @@ pub fn is_name(name: &str) -> bool {
         && chars.all(|ch| ch.is_ascii_alphanumeric() || ch == '_')
 }
 
-/// Validates group names, selectors and their path patterns.
+/// Validates group names, selectors and path patterns.
 ///
 /// # Errors
-/// Fails on an invalid or reserved name, an empty group, or any selector
-/// [`CompiledGroup::compile`] rejects.
+/// Fails on an invalid or reserved name, an empty group, or a selector `CompiledGroup::compile` rejects.
 pub fn validate(groups: &BTreeMap<String, Group>) -> Result<()> {
     for (name, group) in groups {
         if !is_name(name) {

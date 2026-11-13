@@ -67,10 +67,7 @@ struct JsonScopeGauge {
     message: String,
 }
 
-/// Prints a report's breaches to the given writer.
-///
-/// Ok gauges stay in the report for later selection; text and JSON print only
-/// gauges that reach the baseline.
+/// Prints breaching gauges; ok ones stay in the report for later selection.
 ///
 /// # Errors
 /// Fails if writing to the output fails.
