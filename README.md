@@ -34,8 +34,12 @@ linecop [PATH] <COMMAND>
 
 | Option | Description |
 |--------|-------------|
-| `-c, --config <FILE>` | Config file path (default: auto-detected) |
+| `-c, --config <FILE>` | Config file path, or `-` for stdin (default: auto-detected) |
 | `--config-search <repo\|root>` | How far up to look for the config: `repo` (default) stops at the repository root, `root` walks to the filesystem root |
+| `--no-config` | Skip config discovery: use the built-in 500-line default and no missing-config warning |
+| `--limit <[LANG=]LINES>` | Append a line limit: bare caps every file, `LANG=` caps one language; repeatable |
+| `--ignore <PATTERN>` | Append a `.gitignore` pattern to ignore, from the config's root; repeatable |
+| `--count <total\|code\|code-comments>` | Count mode, overriding the config |
 | `-q, --quiet` | Suppress output (exit code only) |
 | `--format <text\|json\|paths>` | Output format (default: `text`) |
 | `--baseline <PERCENT>` | Report files at or above this percentage of their limit, 1-100 (default: `100`) |
@@ -44,6 +48,10 @@ linecop [PATH] <COMMAND>
 | `--no-config-warning` | Suppress the warning when no config file is found |
 
 `init` writes a starter config, and `schema` prints the JSON Schema.
+
+`--limit` and `--ignore` append rules after the config's; a bare `--limit`
+lands before named ones whatever the flag order, and a config `ignore` still
+stops the file. Two bare limits, a language twice or a bad value exit `2`.
 
 ### Exit codes
 
@@ -58,16 +66,17 @@ linecop [PATH] <COMMAND>
 ```bash
 linecop src/                          # scan a directory
 linecop --baseline 90                 # warn at 90% of every cap
+linecop --limit 300 src/              # one-off cap over the config
+linecop --limit 500 --limit Rust=300 src/
+linecop --ignore 'vendor/**' --count code src/
 linecop --baseline 90 --format paths | ejectest apply src/ --files-from -
 linecop --hidden                      # include dot-directories
 linecop schema > linecop-schema.json  # JSON Schema for editors
 ```
 
-JSON output is one object per violating file with `path`, `language` and the
-`lines`, `limit` and `baseline-limit` of a file line cap, plus `bytes`,
-`max_bytes` and `baseline-max-bytes` for a byte cap. Its `scopes` array names
-each breaching scope with `scope`, `start`/`end` (blocks only), the same counts
-and `message`, each when it applies.
+JSON output carries `path`, `language`, each file gauge with its limit and
+baseline, and a `scopes` array with each breaching measure's range, counts and
+message.
 
 ## Library
 
@@ -94,12 +103,10 @@ limits:
     comments: 40               # comment lines in the file
   Markdown:
     file: { lines: 200, bytes: 14000, message: split the guide }
-
 scopes:
   comment: { gap: 0, message: split that comment }  # 0 splits at a blank line
 
 count_mode: total              # total | code | code-comments
-
 overrides:
   - pattern: "src/generated_*.rs"
     limit: 1000                # alias for file.lines
@@ -113,33 +120,28 @@ include_hidden: false          # scan .just/scripts, .github/scripts, ...
 ```
 
 Language names follow [tokei](https://github.com/XAMPPRocky/tokei#supported-languages)
-in any case, so `Bash` caps what tokei calls `BASH`, and naming one language
-twice is an error. tokei goes by file name, extension, then shebang, so a hook
-with `#!/usr/bin/env bash` counts as `BASH`.
+in any case, so `Bash` caps `BASH`, and naming one twice is an error. Name,
+extension, then shebang decides, so a bash hook counts as `BASH`.
 
-A scalar `limits` value is the `file` line cap; a map caps each scope: `file`
-the whole file, `comment` one block, `comments` every comment line in it. A cap
-is a line count or `{ lines, bytes }`, and either metric can breach. `comments`
-takes lines only; a `comment` byte cap measures comment text (delimiters in, code out).
+A scalar `limits` value caps `file`; a map caps each scope: `file` the file,
+`comment` one block (its text, delimiters in), `comments` every comment line
+(lines only). A cap is a line count or `{ lines, bytes }`, and either can breach.
 
-A cap may also carry a one-line `message`, printed once per measure per file on
-over and near rows. The cap's message wins, then `scopes.<measure>.message`,
-then the built-in sentence. A later rule that changes a cap owns its message, so
-an omitted one falls back to the scope. `scopes.file.message` is the file cap's
-fallback, and `file` takes only that key.
+A cap may carry a one-line `message`, printed once per measure per file on over
+and near rows. The cap's message wins, then `scopes.<measure>.message`, then the
+built-in sentence; a later cap that omits one falls back to the scope, and
+`scopes.file.message` is the file cap's fallback.
 
 `comment` and `comments` exist without a `scopes` key; `scopes` tunes them.
-`gap` allows that many blank lines inside one block (default `any`, `0` splits
-at a blank line). A block breach names its range: `--- src/lib.rs:40-52: comment
-13 lines (limit: 12, +1 over; split that comment)`. `comment` needs a language
-in the comment-cap table, so `JSON` and `Markdown` fail at load (exit `2`);
-`comments` rejects a literate language, as tokei counts its prose as comments.
-An override reaching either fails the same way at check time.
+`gap` allows blank lines inside one block (default `any`, `0` splits at a blank
+line), and a block breach names its range: `--- src/lib.rs:40-52: comment 13
+lines (limit: 12, +1 over; split that comment)`. `comment` needs a language in
+the comment-cap table (`JSON` and `Markdown` fail, exit `2`), and `comments`
+rejects a literate language; an override reaching either fails at check time.
 
-`scopes.<name>` defines a custom measure: `select: comment-block` (one gauge
-per block, lines and bytes) or `select: comment-lines` (one per file, lines
-only), an optional case-sensitive `contains`, `gap` for blocks, and a required
-`message`. `default`, a restriction and a rule name it; an unknown name is an error.
+`scopes.<name>` defines a custom measure with `select: comment-block` (one gauge
+per block) or `comment-lines` (one per file), an optional case-sensitive
+`contains`, `gap` for blocks and a required `message`; an unknown name is an error.
 
 ```yaml
 scopes:
@@ -165,14 +167,12 @@ The first match wins; `!` negation is not supported, so order the overrides.
 An override sets `file`, `comment` or `comments`; `limit` and `max_bytes` alias
 `file.lines` and `file.bytes`, and setting both spellings is an error. Unset fields keep the language's cap.
 
-A line limit does not bound paragraphs, so `file.bytes` caps size too: `---
-CONTRIBUTING.md: 31204 bytes (max_bytes: 14000, +17204 over)`. Override caps
-need no `limits` entry: `docs/*.typ` with `limit: 300` holds with no `Typst` key.
+A line limit does not bound paragraphs, so `file.bytes` caps size too:
+`CONTRIBUTING.md: 31204 bytes (max_bytes: 14000, +17204 over)`.
 
 ### Config in `.config/`
 
-Keep tool configs in `.config/`? Point `root` at the repo with a path from the
-config file's directory; override patterns and a bare `linecop` follow it.
+Keep tool configs in `.config/`? Point `root` at the repo with a path from the config's directory; override patterns and a bare `linecop` follow it.
 
 ```yaml
 # .config/linecop.yaml

@@ -9,6 +9,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- CLI limit overrides. `--limit [LANG=]LINES` appends a rule after the
+  config's, bare for every file and `LANG=` for one language; a bare limit
+  lands before every named one whatever the flag order, and a config `ignore`
+  still stops the file. `--ignore PATTERN` appends a gitignore-style ignore
+  rule, `--count` overrides the count mode, `--no-config` skips discovery and
+  starts at 500 without the missing-config warning, and `--config -` reads the
+  config from stdin with the working directory as its root. Two bare values, a
+  language named twice, a bad number or a bad pattern exit `2`
 - Scoped caps in `limits` and `overrides`. `limits` takes a scalar (the `file`
   line cap) or a `{ file, comment, comments }` map, and each cap is a line
   count or `{ lines, bytes }`; `comments` takes lines only. `comment` caps one

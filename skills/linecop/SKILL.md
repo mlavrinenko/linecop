@@ -59,6 +59,18 @@ repository). Read it before writing, not after the gate trips.
 - `count_mode`: `total` (default), `code`, or `code-comments`.
 - `exclude_dirs`, `include_hidden`: what the scan skips.
 
+## Override from the command line
+
+`--limit [LANG=]LINES` appends a rule after the config's: `--limit 300` caps
+every file and `--limit Rust=300` one language, spaces and symbols included
+(`Plain Text=300`, `C++=300`). A bare limit lands before named ones whatever
+the flag order, so a language cap wins; a config `ignore` still stops the file.
+`--ignore PATTERN` adds a gitignore-style ignore from the config's root,
+`--count` overrides the count mode, `--no-config` skips discovery and starts at
+500 without the warning, and `--config -` reads the config from stdin with the
+working directory as its root. Two bare limits or a language named twice exit
+`2`.
+
 ## Split, or raise the limit
 
 Split by default, along a real seam: a module, a section, a test file.
