@@ -3,7 +3,7 @@
 #show: task.with(
   title: "Add a --top flag to show the N closest files",
   kind: "feat",
-  status: wip(2026, 11, 14),
+  status: done(2026, 11, 14),
   difficulty: 3,
   tags: ("cli", "stateless"),
   links: depends-on("carry-config-v1-policy-through-checker-and-report.typ")

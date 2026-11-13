@@ -9,6 +9,13 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
+- `--top N` prints the N capped files with the least headroom, one row per
+  file for its worst gauge, sorted by ratio, then overage and path. `---` marks
+  a gauge over its limit, `~~~` one at or above `--baseline` and nothing one
+  below; a near row keeps the measure's message. The exit code still follows
+  `--baseline`, `--top` with `--format paths` exits `2`, and JSON selects the
+  top files with every gauge and a `status` of `over`, `near` or `ok` on the
+  file and each scope
 - CLI limit overrides. `--limit [LANG=]LINES` appends a rule after the
   config's, bare for every file and `LANG=` for one language; a bare limit
   lands before every named one whatever the flag order, and a config `ignore`

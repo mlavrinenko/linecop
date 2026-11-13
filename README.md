@@ -13,8 +13,7 @@ cargo install linecop
 nix run github:mlavrinenko/linecop
 ```
 
-Or grab a Linux/macOS binary from the
-[releases page](https://github.com/mlavrinenko/linecop/releases).
+Prebuilt Linux and macOS binaries are on the [releases page](https://github.com/mlavrinenko/linecop/releases).
 
 ## Quick start
 
@@ -43,6 +42,7 @@ linecop [PATH] <COMMAND>
 | `-q, --quiet` | Suppress output (exit code only) |
 | `--format <text\|json\|paths>` | Output format (default: `text`) |
 | `--baseline <PERCENT>` | Report files at or above this percentage of their limit, 1-100 (default: `100`) |
+| `--top <N>` | Show the N files with the least headroom, worst first; `--baseline` still decides the exit code |
 | `--hidden` | Scan dot-prefixed files and directories (overrides `include_hidden`) |
 | `--color <auto\|always\|never>` | Control color output |
 | `--no-config-warning` | Suppress the warning when no config file is found |
@@ -64,8 +64,8 @@ stops the file. Two bare limits, a language twice or a bad value exit `2`.
 ### Examples
 
 ```bash
-linecop src/                          # scan a directory
 linecop --baseline 90                 # warn at 90% of every cap
+linecop --baseline 90 --top 10        # the ten closest files, worst first
 linecop --limit 300 src/              # one-off cap over the config
 linecop --limit 500 --limit Rust=300 src/
 linecop --ignore 'vendor/**' --count code src/
@@ -74,9 +74,12 @@ linecop --hidden                      # include dot-directories
 linecop schema > linecop-schema.json  # JSON Schema for editors
 ```
 
+`--top` ranks capped files by worst gauge ratio, overage and path, then prints
+one row each. `---` marks over the limit, `~~~` at or above the baseline, no
+mark below. It rejects `--format paths`; `--baseline` alone sets the exit code.
+
 JSON output carries `path`, `language`, each file gauge with its limit and
-baseline, and a `scopes` array with each breaching measure's range, counts and
-message.
+baseline, the `scopes` array, and a `status` on the file and each scope.
 
 ## Library
 
@@ -89,10 +92,9 @@ let report = linecop::check_content(path, source, &config, None, 100)?;
 
 ## Configuration
 
-Create a `.linecop.yaml` in your project root. linecop walks up from the scanned
-path to the nearest `.linecop.yaml`, else `.config/linecop.yaml`, and stops after
-the repository root (`.git`, `.jj`, `.hg` or `.svn`), or at the working directory
-outside one. `--config-search root` walks on to `/`; `--config` skips the search.
+Create a `.linecop.yaml` in your project root; linecop walks up to the nearest
+one, else `.config/linecop.yaml`, stopping at the repository root or outside one.
+`--config-search root` walks on to `/`; `--config` skips the search.
 
 ```yaml
 limits:
@@ -123,21 +125,19 @@ Language names follow [tokei](https://github.com/XAMPPRocky/tokei#supported-lang
 in any case, so `Bash` caps `BASH`, and naming one twice is an error. Name,
 extension, then shebang decides, so a bash hook counts as `BASH`.
 
-A scalar `limits` value caps `file`; a map caps each scope: `file` the file,
-`comment` one block (its text, delimiters in), `comments` every comment line
-(lines only). A cap is a line count or `{ lines, bytes }`, and either can breach.
+A scalar `limits` value caps `file`; a map caps `file`, `comment` (one block)
+and `comments` (every comment line). Caps are lines or `{ lines, bytes }`.
 
 A cap may carry a one-line `message`, printed once per measure per file on over
 and near rows. The cap's message wins, then `scopes.<measure>.message`, then the
-built-in sentence; a later cap that omits one falls back to the scope, and
-`scopes.file.message` is the file cap's fallback.
+built-in sentence; `scopes.file.message` is the file cap's fallback.
 
 `comment` and `comments` exist without a `scopes` key; `scopes` tunes them.
 `gap` allows blank lines inside one block (default `any`, `0` splits at a blank
 line), and a block breach names its range: `--- src/lib.rs:40-52: comment 13
 lines (limit: 12, +1 over; split that comment)`. `comment` needs a language in
-the comment-cap table (`JSON` and `Markdown` fail, exit `2`), and `comments`
-rejects a literate language; an override reaching either fails at check time.
+the comment-cap table (`JSON` and `Markdown` fail) and `comments` rejects a
+literate language; both exit `2`.
 
 `scopes.<name>` defines a custom measure with `select: comment-block` (one gauge
 per block) or `comment-lines` (one per file), an optional case-sensitive

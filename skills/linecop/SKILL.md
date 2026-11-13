@@ -20,7 +20,12 @@ the change is spent on the work, not on squeezing a file back under.
 
 ```sh
 linecop --baseline 85   # every file at 85%+ of its limit; default 100 = only violations
+linecop --top 10        # the ten closest files, worst first
 ```
+
+`--top N` ranks every capped file by its worst gauge and shows the N closest,
+one row each, `---` over the limit, `~~~` at or above `--baseline` and no mark
+below. It does not change the exit code.
 
 If the file you are about to grow is listed, decide the split first and put
 the new code in its new home from the start. Do not make room by deleting
@@ -94,14 +99,16 @@ Generated files get `exclude`; hand-written ones that are honestly big get a
 - `-q`: exit code only. `0` clean, `1` violations, `2` the check never ran
   (bad config, unknown language, bad glob): a broken gate, not a big file.
 - `--format paths`: one path per line. `linecop --format paths | ejectest
-  apply --files-from - src/` moves oversized inline Rust tests out.
-- `--format json`: `path` and `language` per file, plus `lines`, `limit`,
-  `baseline-limit` when a file line cap applies, and `bytes`, `max_bytes`,
-  `baseline-max-bytes` when a byte cap applies. A scope-only breach has none of
-  those file fields. `scopes` lists each breaching scope with `scope`, `start`/`end`
-  (1-based, inclusive; blocks only), `count`, `limit`, `baseline-limit`,
-  `bytes`, `max_bytes`, `baseline-max-bytes` and `message`, each when it
-  applies.
+  apply --files-from - src/` moves oversized inline Rust tests out. It rejects
+  `--top`.
+- `--format json`: `path`, `language` and `status` (`over`, `near` or `ok`) per
+  file, plus `lines`, `limit`, `baseline-limit` when a file line cap applies,
+  and `bytes`, `max_bytes`, `baseline-max-bytes` when a byte cap applies. A
+  scope-only breach has none of those file fields. `scopes` lists each scope
+  with `scope`, `start`/`end` (1-based, inclusive; blocks only), `count`,
+  `limit`, `baseline-limit`, `bytes`, `max_bytes`, `baseline-max-bytes`,
+  `status` and `message`, each when it applies. Under `--top`, selected files
+  carry every scope, ok ones included.
 
 ## Check a buffer
 
