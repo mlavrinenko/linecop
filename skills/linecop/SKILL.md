@@ -38,15 +38,18 @@ repository). Read it before writing, not after the gate trips.
 
 - `limits`: per language, by tokei name (`Rust`, `Markdown`, `Python`). A
   scalar is the `file` line cap; a map names `file`, `comment` (one block) and
-  `comments` (all comment lines). Each cap is a line count or `{ lines, bytes }`.
-  A language with no entry is not checked, except by an override that caps it.
+  `comments` (all comment lines, lines only). A cap is a line count or
+  `{ lines, bytes }`. A language with no entry is not checked, except by an
+  override that caps it.
 - `scopes`: tunes the built-in `comment` and `comments` scopes; `gap` sets the
   blank lines a block may span, `message` the text reported with a breach.
 - `root`: the tree the config describes, as a path from the config's own
   directory (default: that directory). Patterns read from it, and a bare
   `linecop` scans it. A config in `.config/` sets `root: ..`.
 - `overrides`: `.gitignore` patterns from `root`; the first match wins. Each
-  sets `limit`, `max_bytes`, or `exclude: true`.
+  sets `file`, `comment`, `comments`, `limit`/`max_bytes` (aliases for
+  `file.lines`/`file.bytes`), or `exclude: true`. An unset cap field keeps the
+  language's cap for that scope; `comments` is lines-only.
 - `count_mode`: `total` (default), `code`, or `code-comments`.
 - `exclude_dirs`, `include_hidden`: what the scan skips.
 
@@ -74,10 +77,12 @@ Generated files get `exclude`; hand-written ones that are honestly big get a
   (bad config, unknown language, bad glob): a broken gate, not a big file.
 - `--format paths`: one path per line. `linecop --format paths | ejectest
   apply --files-from - src/` moves oversized inline Rust tests out.
-- `--format json`: `lines`, `limit`, `baseline-limit` per file, plus `bytes`,
-  `max_bytes`, `baseline-max-bytes` when a byte cap applies. `scopes` lists
-  each breaching scope with `scope`, `start`/`end` (1-based, inclusive; blocks
-  only), `count`, `limit`, `baseline-limit`, `bytes`, `max_bytes`,
-  `baseline-max-bytes` and `message`, each when it applies.
+- `--format json`: `path` and `language` per file, plus `lines`, `limit`,
+  `baseline-limit` when a file line cap applies, and `bytes`, `max_bytes`,
+  `baseline-max-bytes` when a byte cap applies. A scope-only breach has none of
+  those file fields. `scopes` lists each breaching scope with `scope`, `start`/`end`
+  (1-based, inclusive; blocks only), `count`, `limit`, `baseline-limit`,
+  `bytes`, `max_bytes`, `baseline-max-bytes` and `message`, each when it
+  applies.
 
 Never parse the text output.

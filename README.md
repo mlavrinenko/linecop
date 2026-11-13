@@ -66,10 +66,11 @@ linecop --hidden                      # include dot-directories
 linecop schema > linecop-schema.json  # JSON Schema for editors
 ```
 
-JSON output is one object per violating file with `path`, `language`, `lines`,
-`limit` and `baseline-limit`, plus `bytes`, `max_bytes` and `baseline-max-bytes`
-when a byte cap applies. Its `scopes` array lists each breaching scope with
-`scope`, `start`/`end` (1-based, inclusive; blocks only), `count`, `limit`,
+JSON output is one object per violating file with `path` and `language`, plus
+`lines`, `limit` and `baseline-limit` when a file line cap applies, and `bytes`,
+`max_bytes` and `baseline-max-bytes` when a byte cap applies. A scope-only
+breach has none of those file fields. Its `scopes` array lists each breaching
+scope with `scope`, `start`/`end` (1-based, inclusive; blocks only), `count`, `limit`,
 `baseline-limit`, `bytes`, `max_bytes`, `baseline-max-bytes` and `message`,
 each when it applies.
 

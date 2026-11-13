@@ -11,16 +11,17 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 - Scoped caps in `limits` and `overrides`. `limits` takes a scalar (the `file`
   line cap) or a `{ file, comment, comments }` map, and each cap is a line
-  count or `{ lines, bytes }`. `comment` caps one comment block and reports its
-  1-based range; `comments` caps all comment lines in the file from tokei's
-  count, independent of `count_mode`. `scopes` tunes the built-in scopes' `gap`
-  and `message`. An override's caps fall back to the language's cap per scope,
-  and `limit`/`max_bytes` remain aliases for `file.lines`/`file.bytes`
+  count or `{ lines, bytes }`; `comments` takes lines only. `comment` caps one
+  comment block and reports its 1-based range; `comments` caps all comment
+  lines in the file from tokei's count, independent of `count_mode`. `scopes`
+  tunes the built-in scopes' `gap` and `message`. An override's unset cap
+  fields fall back to the language's cap for that scope, and `limit`/`max_bytes`
+  remain aliases for `file.lines`/`file.bytes`
 
 ### Changed
 
 - **Breaking:** JSON output gains a `scopes` array on every violation. Each
-  entry names its `scope` and carries `start`/`end` for a comment block,
+  entry names a breaching `scope` and carries `start`/`end` for a comment block,
   `count`/`limit`/`baseline-limit` for lines, `bytes`/`max_bytes`/
   `baseline-max-bytes` for bytes, and `message`, each only when it applies
 
