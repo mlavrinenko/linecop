@@ -1,16 +1,15 @@
 # yaml-language-server: $schema=linecop-schema.json
-limits:
-  Rust:
-    file: 500
-    comment: { lines: 4, bytes: 400 }
-    comments: 40
-  Markdown: 200
-
+version: 1
+default: 500
+restrictions:
+  source:
+    comment-block: { lines: 4, bytes: 400 }
+    comment-lines: 40
+  docs: { file: 200 }
+groups:
+  review: [{ path: "REVIEW.md" }]
+rules: [{ where: review, apply: ignore }, { where: languages.Rust, apply: source }, { where: languages.Markdown, apply: docs }]
 scopes:
-  comment:
+  comment-block:
     gap: 0
-    message: compact or move the comment or refactor the code to make it obsolete
-
-overrides:
-  - pattern: "REVIEW.md"
-    exclude: true
+    message: "compact or move the comment"
