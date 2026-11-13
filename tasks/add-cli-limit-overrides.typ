@@ -6,6 +6,9 @@
   status: proposed(2026, 11, 13),
   difficulty: 3,
   tags: ("cli", "stateless"),
+  links: parent("rework-config-around-groups-restrictions-and-rules.typ")
+    + depends-on("apply-config-rules-in-one-resolver.typ")
+    + depends-on("migrate-the-suite-to-config-v1.typ"),
 )
 
 = AS-IS
@@ -16,37 +19,39 @@
 
 = TO-BE
 
-- 🟢 `--limit LANG=LINES` sets one language's file line cap and is repeatable.
-- 🟢 A bare `--limit LINES` sets a global file line cap above configured language caps; a named entry beats it.
-- 🟢 Precedence is override file cap, named `--limit`, bare `--limit`, config language cap, fallback; comment caps stay config-only.
-- 🟢 `--no-config` skips discovery and starts from the 500-line fallback, so `--no-config --limit 500` is a config-free policy.
-- 🟢 Language names canonicalize through tokei; two spellings of one language, two bare values, or a bad number exit 2.
-- 🟢 Supplying limits suppresses the missing-config warning.
+- 🟢 `--limit [LANG=]LINES` appends a rule; bare is global, `LANG=` uses a synthesized language group, so `Plain Text=300` and `C++=300` work.
+- 🟢 CLI rules come after config; bare before named regardless of flag order, so named wins. A config `ignore` still stops the file.
+- 🟢 `--ignore PATTERN` appends a gitignore-style ignore rule; `--count MODE` overrides `count`.
+- 🟢 `--no-config` skips discovery, starts at 500 and suppresses the warning; `--config -` reads stdin with `root` at the working directory.
+- 🟢 Two bare values, duplicate languages, a bad number or `--config` with `--no-config` exit 2.
 
 ```bash
 linecop --limit 300 src/
-linecop --limit Rust=300 --limit 500 src/
+linecop --limit 500 --limit Rust=300 src/
 linecop --no-config --limit 500 src/
+linecop --ignore 'vendor/**' --count code src/
+linecop --config - src/
 ```
 
 = Changes
 
-- `tests/it/limits.rs`: the red test first, for parsing, precedence, canonical names and the warning.
+- `tests/it/limits.rs`: the red test first, for parsing, bare-before-named order, a special language name, rule order, ignore, count, no-config, stdin and the exit codes.
 - `tests/it/main.rs`: register the new test module.
-- `src/main.rs`: parse `--limit` and `--no-config`, and reject a malformed value.
-- `src/lib.rs`: add the fields to `RunOptions` and apply the limits after config load.
-- `src/config.rs`: add the overlay helper and validate the resolved caps.
-- `src/checker/caps.rs`: read the effective file cap in the documented order.
-- `README.md`, `CHANGELOG.md`, `skills/linecop/SKILL.md`: document both flags and the precedence.
+- `src/main.rs`: parse `--limit`, `--ignore`, `--count`, `--no-config` and `--config -`.
+- `src/lib.rs`: add the fields to `RunOptions` and append CLI rules after config rules.
+- `src/config.rs`: build rules from CLI values and validate duplicates.
+- `src/config/group.rs`: synthesize the language group for a named limit.
+- `src/config/resolve.rs`: treat the CLI as more rules, not a second precedence.
+- `README.md`, `CHANGELOG.md`, `skills/linecop/SKILL.md`: document the flags and their order.
 
 = Alternatives
 
-- Replace config discovery: a flag would silently drop exclusions and overrides; an overlay keeps the repo's policy.
-- Set `default_limit` only: it would not beat configured language caps, so "for all files" would be false.
-- Generate a temporary config: harder to compose, and it leaves a file to clean up.
+- Replace config discovery: a flag would drop groups, restrictions and ignores; appending rules keeps the repo's policy.
+- Insert CLI before config rules: a one-off cap would never beat a language rule.
+- Generate a temporary config: harder to compose and leaves a file to clean up.
 
 = Out of scope
 
-- CLI overrides for `comment`, `comments`, bytes, `exclude`, `exclude_dirs` or `count_mode`.
-- `init` and `schema` flags.
+- CLI forms for `comment-block`, `comment-lines`, bytes or custom measures.
+- `--ignore` for languages; use a config group.
 - Environment variables as a third source of limits.

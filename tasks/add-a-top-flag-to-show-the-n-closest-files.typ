@@ -6,6 +6,9 @@
   status: proposed(2026, 11, 13),
   difficulty: 3,
   tags: ("cli", "stateless"),
+  links: depends-on("carry-config-v1-policy-through-checker-and-report.typ")
+    + depends-on("add-breach-messages-to-config-caps.typ")
+    + depends-on("add-cli-limit-overrides.typ"),
 )
 
 = AS-IS
@@ -16,26 +19,25 @@
 
 = TO-BE
 
-- 🟢 `--top N` prints the N files with the least headroom, sorted by worst ratio, overage, then path.
-- 🟢 `--baseline` still decides failure, so `--top 10` exits 0 when no gauge breaches.
-- 🟢 Text marks a breach `---`, a near gauge `~~~`, and a gauge under the band with no line.
+- 🟢 `--top N` prints the N files with the least headroom, sorted by worst ratio, overage, path.
+- 🟢 `--baseline` still decides failure, so `--top` exits 0 with no breach.
+- 🟢 A gauge is `over` above the limit, `near` at or above the baseline, `ok` below; a file takes its worst, text marks `---`, `~~~` or nothing.
+- 🟢 A near row carries the cap's message.
 - 🟢 `--top` with `--format paths` is a usage error; paths stays the violating list.
-- 🟢 JSON adds a file `status` (worst gauge) and a `status` on every gauge.
-- 🟢 `checker::check` returns every capped file and gauge, `run` sets the exit code, `report` selects, sorts and truncates.
+- 🟢 JSON emits selected files under `--top`, only breaches otherwise, with `status` on every gauge.
+- 🟢 `report` sorts and truncates the every-gauge report; `run` sets the exit code.
 
 ```text
---- src/big.rs: 600 lines (limit: 500, +100 over)
+--- src/big.rs: 600 lines (limit: 500, +100 over; split this module)
 ~~~ src/near.rs: 470 lines (limit: 500, 94%)
 10 closest files; 1 over limit.
 ```
 
 = Changes
 
-- `tests/it/top.rs`: the red test first, for sorting, truncation, markers, the paths conflict, and JSON status.
+- `tests/it/top.rs`: the red test first, for sorting, truncation, a 94% near row at baseline 90 and its message, the paths conflict, JSON status, multiple gauges and the baseline exit code.
 - `tests/it/main.rs`: register the new test module.
-- `src/checker.rs`: return every capped file with every gauge; keep the breach predicate used by the exit code.
-- `src/checker/comments.rs`, `src/checker/comment_blocks.rs`: return every capped scope gauge, not only the breaches.
-- `src/report.rs`: compute each gauge's status, sort by the worst ratio, truncate, print the neutral marker and the summary.
+- `src/report.rs`: compute each gauge's status, sort by the worst ratio, truncate, print the markers and the summary.
 - `src/main.rs`: parse `--top`, reject it with `--format paths`, and thread it into the run.
 - `src/lib.rs`: add `RunOptions.top`, derive the exit status from the report, and pass it to `report`.
 - `README.md`, `CHANGELOG.md`, `skills/linecop/SKILL.md`: document the flag and its output.

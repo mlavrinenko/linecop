@@ -6,7 +6,6 @@
   difficulty: 2,
   tags: ("api", "stateless"),
   status: proposed(2026, 11, 13),
-  links: depends-on("add-a-check-content-entry-point.typ"),
 )
 
 = AS-IS

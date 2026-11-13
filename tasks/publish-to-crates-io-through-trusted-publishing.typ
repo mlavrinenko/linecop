@@ -15,8 +15,8 @@
 
 = TO-BE
 
-- 🟢 The publish job gets a short-lived token from `rust-lang/crates-io-auth-action`; no stored token remains.
-- 🟢 The job declares `environment: crates-io` and `id-token: write`.
+- 🟢 The job gets a short-lived token from `rust-lang/crates-io-auth-action`; no stored token remains.
+- 🟢 The job keeps `environment: crates-io` and adds `id-token: write`.
 - 🟢 The owner registers `linecop` in Trusted Publishing before the workflow lands, then deletes the secret after the first green publish.
 - 🟢 A release after the entry exists publishes green.
 
@@ -29,7 +29,7 @@ permissions:
 
 = Changes
 
-- `.github/workflows/release.yml`: replace the token step with the auth action and add the environment and permissions.
+- `.github/workflows/release.yml`: replace the token step with the auth action, keep the environment and add `id-token: write`.
 - `CONTRIBUTING.md`: the owner's Trusted Publishing setup and secret cleanup.
 - `CHANGELOG.md`: note the release change.
 

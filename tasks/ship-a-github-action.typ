@@ -6,6 +6,8 @@
   status: proposed(2026, 11, 13),
   difficulty: 4,
   tags: ("ci", "stateless", "no-test"),
+  links: depends-on("add-a-top-flag-to-show-the-n-closest-files.typ")
+    + depends-on("publish-to-crates-io-through-trusted-publishing.typ"),
 )
 
 = AS-IS
