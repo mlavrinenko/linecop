@@ -3,7 +3,7 @@
 #show: task.with(
   title: "Dogfood comment caps on the linecop source",
   kind: "fix",
-  status: wip(2026, 11, 13),
+  status: done(2026, 11, 13),
   difficulty: 2,
 )
 
