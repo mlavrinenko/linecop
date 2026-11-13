@@ -1,17 +1,15 @@
 //! The `comment-block` select: one gauge per comment block, with its range.
 
-use anyhow::{Context as _, Result};
+use anyhow::Result;
 
-use crate::comment::extract;
 use crate::config::{EffectiveCap, Gap};
-use crate::counter::FileStats;
 
-use super::{Gauge, ScopeGauge};
+use super::{FileInput, Gauge, ScopeGauge};
 
 /// Gauges every block against one measure, near and ok included; the report
 /// filters. `contains` filters nodes before gap merging.
 pub(super) fn block_gauges(
-    file: &FileStats,
+    input: &FileInput<'_>,
     measure: &str,
     effective: &EffectiveCap,
     baseline: u8,
@@ -24,19 +22,12 @@ pub(super) fn block_gauges(
         return Ok(());
     };
     let message = effective.message().unwrap_or_default();
-    let blocks = extract(
-        &file.path,
-        &file.language,
+    let blocks = super::extract_blocks(
+        input,
         measure,
         scope.gap.unwrap_or(Gap::Any),
         scope.contains.as_deref(),
-    )
-    .with_context(|| {
-        format!(
-            "{}: the `{measure}` cap cannot be checked",
-            file.path.display()
-        )
-    })?;
+    )?;
     for block in blocks {
         let lines = cap
             .lines

@@ -1,8 +1,9 @@
 use std::path::PathBuf;
 
-use anyhow::Result;
+use anyhow::{Context as _, Result};
 
-use crate::config::{Cap, Count, EffectiveCaps, Resolution, Resolver, Select};
+use crate::comment::{self, CommentBlock};
+use crate::config::{Cap, Count, EffectiveCaps, Gap, Resolution, Resolver, Select};
 use crate::counter::FileStats;
 
 mod comment_blocks;
@@ -17,6 +18,12 @@ mod tests;
 
 use comment_blocks::block_gauges;
 use comments::comment_gauges;
+
+/// One file's stats and, when the caller has it, its in-memory source.
+struct FileInput<'a> {
+    file: &'a FileStats,
+    source: Option<&'a [u8]>,
+}
 
 /// A measured count held against its cap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -50,10 +57,9 @@ impl Gauge {
     }
 }
 
-/// A scope's measurement against its cap, with the scope's message.
-///
-/// A per-file gauge has no range. A block gauge carries the block's first and
-/// last line and either or both of a line and a byte measurement.
+/// A scope's measurement against its cap, with the scope's message. A per-file
+/// gauge has no range; a block gauge carries the block's first and last line
+/// and either or both of a line and a byte measurement.
 #[derive(Debug, Clone)]
 pub struct ScopeGauge {
     /// The measure's name, e.g. `comment-block` or a custom scope.
@@ -141,34 +147,66 @@ pub fn check(files: &[FileStats], resolver: &Resolver<'_>, baseline: u8) -> Resu
     let count = resolver.count();
     let mut reports = Vec::new();
     for file in files {
-        let Resolution::Capped(caps) = resolver.resolve(&file.path, &file.language) else {
-            continue;
-        };
-        let file_entry = caps.get("file");
-        let file_cap = file_entry.and_then(|entry| entry.cap());
-        let message = file_entry
-            .and_then(|entry| entry.message())
-            .map(str::to_owned);
-        let lines = file_cap
-            .and_then(|cap| cap.lines)
-            .map(|limit| Gauge::new(select_count(file, count), limit, baseline));
-        let bytes = file_cap
-            .and_then(|cap| cap.bytes)
-            .map(|limit| Gauge::new(file.bytes, limit, baseline));
-        let scopes = scope_gauges(file, &caps, baseline)?;
-        if !has_cap(&caps) {
-            continue;
+        let resolution = resolver.resolve(&file.path, &file.language);
+        if let Some(report) = check_file(file, resolution, None, count, baseline)? {
+            reports.push(report);
         }
-        reports.push(FileReport {
-            path: file.path.clone(),
-            language: file.language.clone(),
-            message,
-            lines,
-            bytes,
-            scopes,
-        });
     }
     Ok(CheckReport { files: reports })
+}
+
+/// Checks one in-memory file; `source` replaces the file on disk.
+///
+/// # Errors
+/// Fails when a comment cap needs text from non-UTF-8 bytes.
+pub fn check_source(
+    file: &FileStats,
+    source: &[u8],
+    resolver: &Resolver<'_>,
+    baseline: u8,
+) -> Result<CheckReport> {
+    let count = resolver.count();
+    let resolution = resolver.resolve_virtual(&file.path, &file.language);
+    let files = check_file(file, resolution, Some(source), count, baseline)?
+        .into_iter()
+        .collect();
+    Ok(CheckReport { files })
+}
+
+fn check_file(
+    file: &FileStats,
+    resolution: Resolution,
+    source: Option<&[u8]>,
+    count: Count,
+    baseline: u8,
+) -> Result<Option<FileReport>> {
+    let Resolution::Capped(caps) = resolution else {
+        return Ok(None);
+    };
+    let file_entry = caps.get("file");
+    let file_cap = file_entry.and_then(|entry| entry.cap());
+    let message = file_entry
+        .and_then(|entry| entry.message())
+        .map(str::to_owned);
+    let lines = file_cap
+        .and_then(|cap| cap.lines)
+        .map(|limit| Gauge::new(select_count(file, count), limit, baseline));
+    let bytes = file_cap
+        .and_then(|cap| cap.bytes)
+        .map(|limit| Gauge::new(file.bytes, limit, baseline));
+    let input = FileInput { file, source };
+    let scopes = scope_gauges(&input, &caps, baseline)?;
+    if !has_cap(&caps) {
+        return Ok(None);
+    }
+    Ok(Some(FileReport {
+        path: file.path.clone(),
+        language: file.language.clone(),
+        message,
+        lines,
+        bytes,
+        scopes,
+    }))
 }
 
 /// Whether any measure leaves a cap in force.
@@ -178,7 +216,11 @@ fn has_cap(caps: &EffectiveCaps) -> bool {
 }
 
 /// Measures every effective non-file cap by its resolved scope.
-fn scope_gauges(file: &FileStats, caps: &EffectiveCaps, baseline: u8) -> Result<Vec<ScopeGauge>> {
+fn scope_gauges(
+    input: &FileInput<'_>,
+    caps: &EffectiveCaps,
+    baseline: u8,
+) -> Result<Vec<ScopeGauge>> {
     let mut gauges = Vec::new();
     for (name, effective) in caps.iter() {
         let Some(scope) = effective.scope.as_ref() else {
@@ -189,12 +231,44 @@ fn scope_gauges(file: &FileStats, caps: &EffectiveCaps, baseline: u8) -> Result<
         }
         match scope.select {
             Select::CommentBlock => {
-                block_gauges(file, name, effective, baseline, &mut gauges)?;
+                block_gauges(input, name, effective, baseline, &mut gauges)?;
             }
             Select::CommentLines => {
-                comment_gauges(file, name, effective, baseline, &mut gauges)?;
+                comment_gauges(input, name, effective, baseline, &mut gauges)?;
             }
         }
     }
     Ok(gauges)
+}
+
+/// Extracts comment blocks from `source`, else from the file at `file.path`.
+/// A non-UTF-8 source fails only when a comment cap asks for text.
+fn extract_blocks(
+    input: &FileInput<'_>,
+    measure: &str,
+    gap: Gap,
+    contains: Option<&str>,
+) -> Result<Vec<CommentBlock>> {
+    let FileInput { file, source } = input;
+    let Some(bytes) = source else {
+        return comment::extract(&file.path, &file.language, measure, gap, contains)
+            .with_context(|| cannot_check(file, measure));
+    };
+    let text = std::str::from_utf8(bytes).with_context(|| {
+        format!(
+            "{}: the `{measure}` cap needs text, but the source is not UTF-8",
+            file.path.display()
+        )
+    })?;
+    let grammar =
+        comment::require(&file.language, measure).with_context(|| cannot_check(file, measure))?;
+    comment::extract_from_source(text, grammar, gap, contains)
+        .with_context(|| cannot_check(file, measure))
+}
+
+fn cannot_check(file: &FileStats, measure: &str) -> String {
+    format!(
+        "{}: the `{measure}` cap cannot be checked",
+        file.path.display()
+    )
 }

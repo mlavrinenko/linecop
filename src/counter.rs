@@ -1,7 +1,7 @@
 use std::path::{Path, PathBuf};
 
 use anyhow::{Context as _, Result};
-use tokei::{CodeStats, Languages};
+use tokei::{CodeStats, LanguageType, Languages};
 
 use crate::config::Config;
 
@@ -40,6 +40,22 @@ fn summarise(stats: &CodeStats) -> (u64, u64, u64) {
         blanks += bl;
     }
     (code, comments, blanks)
+}
+
+/// Counts an in-memory `source` as `language`, keeping `path` for the report.
+#[must_use]
+pub fn stats_from_source(path: &Path, language: LanguageType, source: &[u8]) -> FileStats {
+    let stats = language.parse_from_slice(source, &tokei::Config::default());
+    let (code, comments, blanks) = summarise(&stats);
+    FileStats {
+        path: path.to_path_buf(),
+        language: language.name().to_owned(),
+        total: code + comments + blanks,
+        code,
+        comments,
+        blanks,
+        bytes: u64::try_from(source.len()).unwrap_or(u64::MAX),
+    }
 }
 
 /// Counts lines for every file under `root` that the ignore rules keep.

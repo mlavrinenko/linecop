@@ -1,10 +1,11 @@
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 
-use anyhow::{Context, Result, bail};
+use anyhow::{Context, Result, anyhow, bail};
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use tokei::LanguageType;
 
 mod cap;
 mod expr;
@@ -211,6 +212,97 @@ fn validate_message(message: &str, location: &str) -> Result<()> {
         bail!("{location}: `message` must fit on one line");
     }
     Ok(())
+}
+
+/// The language for `source`: explicit name, path extension or shebang.
+///
+/// # Errors
+/// Fails on an unknown name, or when nothing names a language.
+pub(crate) fn language_for(
+    path: &Path,
+    source: &[u8],
+    explicit: Option<&str>,
+) -> Result<LanguageType> {
+    if let Some(name) = explicit {
+        let name = name.trim();
+        if name.is_empty() {
+            bail!("language override is empty");
+        }
+        return name.parse::<LanguageType>().map_err(|_| {
+            anyhow!("unknown language {name:?}; use a tokei name such as Rust, C# or Plain Text")
+        });
+    }
+    if let Some(extension) = path.extension().and_then(|extension| extension.to_str())
+        && let Some(language) = LanguageType::from_file_extension(extension)
+    {
+        return Ok(language);
+    }
+    if let Some(language) = from_shebang(source) {
+        return Ok(language);
+    }
+    bail!(
+        "cannot detect a language for {}; pass one explicitly",
+        path.display()
+    )
+}
+
+/// The language named by the source's `#!` line, as tokei detects it.
+fn from_shebang(source: &[u8]) -> Option<LanguageType> {
+    const READ_LIMIT: usize = 128;
+    let first = source.split(|byte| *byte == b'\n').next()?;
+    let first = first.get(..first.len().min(READ_LIMIT))?;
+    let first = std::str::from_utf8(first).ok()?.trim_end_matches('\r');
+    if let Some(language) = exact_shebang(first) {
+        return Some(language);
+    }
+    let command = first.strip_prefix("#!")?;
+    let mut words = command.split_whitespace();
+    let program = words.next()?;
+    let interpreter = if program.ends_with("/env") {
+        words.find(|word| !word.starts_with('-'))?
+    } else {
+        program.rsplit('/').next()?
+    };
+    interpreter_language(interpreter)
+}
+
+fn exact_shebang(line: &str) -> Option<LanguageType> {
+    LanguageType::list()
+        .iter()
+        .find_map(|(language, _)| language.shebangs().contains(&line).then_some(*language))
+}
+
+fn interpreter_language(interpreter: &str) -> Option<LanguageType> {
+    let bare = interpreter.trim_end_matches(|ch: char| ch.is_ascii_digit());
+    for candidate in [interpreter, bare] {
+        if let Some(language) = exact_interpreter(candidate) {
+            return Some(language);
+        }
+        if let Ok(language) = candidate.parse::<LanguageType>() {
+            return Some(language);
+        }
+    }
+    match interpreter {
+        "node" | "nodejs" => Some(LanguageType::JavaScript),
+        "deno" => Some(LanguageType::TypeScript),
+        "rscript" => Some(LanguageType::R),
+        _ => None,
+    }
+}
+
+fn exact_interpreter(interpreter: &str) -> Option<LanguageType> {
+    LanguageType::list().iter().find_map(|(language, _)| {
+        language
+            .shebangs()
+            .iter()
+            .any(|shebang| shebang_program(shebang) == Some(interpreter))
+            .then_some(*language)
+    })
+}
+
+fn shebang_program(shebang: &str) -> Option<&str> {
+    let command = shebang.strip_prefix("#!")?;
+    command.split_whitespace().next()?.rsplit('/').next()
 }
 
 /// Compiles a group path as one `.gitignore` line, matched from `root`.

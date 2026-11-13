@@ -84,6 +84,23 @@ pub fn run(path: Option<&Path>, opts: &RunOptions<'_>) -> Result<bool> {
     Ok(report.has_breaches())
 }
 
+/// Checks one in-memory buffer against `config` without reading the filesystem;
+/// `path` selects rules but need not exist, and `language` overrides detection.
+/// # Errors
+/// Fails without a language, or when a comment cap needs non-UTF-8 text.
+pub fn check_content(
+    path: &Path,
+    source: &[u8],
+    config: &config::Config,
+    language: Option<&str>,
+    baseline: u8,
+) -> Result<checker::CheckReport> {
+    let language = config::language_for(path, source, language)?;
+    let file = counter::stats_from_source(path, language, source);
+    let resolver = config::Resolver::new(config)?;
+    checker::check_source(&file, source, &resolver, baseline)
+}
+
 /// `target` as a path from `base`, both canonical, so a scan of the config's
 /// `root` prints paths the way a scan of the same path typed in `base` would:
 /// `.` for `base` itself, `src` below it, `..` above it. `target` unchanged

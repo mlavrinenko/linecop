@@ -180,16 +180,30 @@ impl<'a> Resolver<'a> {
     /// matching rule's restrictions, and stop at a matching `ignore`.
     #[must_use]
     pub fn resolve(&self, path: &Path, language: &str) -> Resolution {
-        let Some(path) = self.match_path(path) else {
-            return Resolution::Capped(self.default_caps());
-        };
+        match self.match_path(path) {
+            Some(path) => self.resolve_matched(&path, language),
+            None => Resolution::Capped(self.default_caps()),
+        }
+    }
+
+    /// Resolves a virtual path lexically, without reading it from disk.
+    #[must_use]
+    pub fn resolve_virtual(&self, path: &Path, language: &str) -> Resolution {
+        match self.match_virtual_path(path) {
+            Some(path) => self.resolve_matched(&path, language),
+            None => Resolution::Capped(self.default_caps()),
+        }
+    }
+
+    /// Resolves a matched path against every rule.
+    fn resolve_matched(&self, path: &Path, language: &str) -> Resolution {
         let mut caps = self.config.default.clone();
         let mut sources: BTreeMap<String, CapSource> = caps
             .iter()
             .map(|(name, _)| (name.clone(), CapSource::Default))
             .collect();
         for rule in &self.rules {
-            if !eval(&rule.tree, &self.groups, &path, language) {
+            if !eval(&rule.tree, &self.groups, path, language) {
                 continue;
             }
             match rule.apply {
@@ -233,6 +247,17 @@ impl<'a> Resolver<'a> {
                 .map(|rest| Cow::Owned(rest.to_path_buf())),
             Err(_) => Some(Cow::Borrowed(path)),
         }
+    }
+
+    /// The path a virtual file matches: under `base_dir`, or as written.
+    fn match_virtual_path<'p>(&self, path: &'p Path) -> Option<Cow<'p, Path>> {
+        let Some(base) = self.config.base_dir.as_deref() else {
+            return path.is_relative().then_some(Cow::Borrowed(path));
+        };
+        if let Ok(rest) = path.strip_prefix(base) {
+            return Some(Cow::Borrowed(rest));
+        }
+        path.is_relative().then_some(Cow::Borrowed(path))
     }
 
     /// Overlays one restriction field by field and records its provenance.

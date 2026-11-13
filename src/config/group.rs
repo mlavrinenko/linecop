@@ -1,7 +1,8 @@
 //! `groups`: named lists of file selectors.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
-use std::path::Path;
+use std::path::{Component, Path, PathBuf};
 
 use anyhow::{Context as _, Result, anyhow, bail};
 use ignore::gitignore::Gitignore;
@@ -56,10 +57,28 @@ impl CompiledGroup {
     /// AND, and list entries are OR.
     #[must_use]
     pub fn matches(&self, path: &Path, language: &str) -> bool {
+        let path = lexical(path);
         self.selectors
             .iter()
-            .any(|selector| selector.matches(path, language))
+            .any(|selector| selector.matches(&path, language))
     }
+}
+
+/// `path` without `.` components, so a virtual path matches as written.
+fn lexical(path: &Path) -> Cow<'_, Path> {
+    if !path
+        .components()
+        .any(|component| matches!(component, Component::CurDir))
+    {
+        return Cow::Borrowed(path);
+    }
+    let mut normalized = PathBuf::new();
+    for component in path.components() {
+        if !matches!(component, Component::CurDir) {
+            normalized.push(component);
+        }
+    }
+    Cow::Owned(normalized)
 }
 
 impl Selector {

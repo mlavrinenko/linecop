@@ -86,7 +86,11 @@ pub fn extract(
         .with_context(|| format!("failed to parse comments in {}", path.display()))
 }
 
-fn extract_from_source(
+/// Extracts merged blocks from `source`; `contains` filters comment nodes.
+///
+/// # Errors
+/// Fails when `grammar` cannot parse the source.
+pub fn extract_from_source(
     source: &str,
     grammar: SupportLang,
     gap: Gap,

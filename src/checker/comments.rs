@@ -1,20 +1,18 @@
 //! The `comment-lines` select: one per-file gauge from tokei's comment count,
 //! or from the comment nodes matching a scope's `contains`.
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Result, bail};
 use tokei::LanguageType;
 
-use crate::comment::extract;
 use crate::config::{EffectiveCap, Gap};
-use crate::counter::FileStats;
 
-use super::{Gauge, ScopeGauge};
+use super::{FileInput, Gauge, ScopeGauge};
 
 /// Gauges the per-file count for one measure, near and ok included; the report
 /// filters. `contains` narrows it to matching comment nodes, and a literate
 /// language is rejected because tokei counts its prose as comments.
 pub(super) fn comment_gauges(
-    file: &FileStats,
+    input: &FileInput<'_>,
     measure: &str,
     effective: &EffectiveCap,
     baseline: u8,
@@ -23,21 +21,21 @@ pub(super) fn comment_gauges(
     let Some(cap) = effective.cap().filter(|cap| !cap.is_empty()) else {
         return Ok(());
     };
-    if is_literate(&file.language) {
+    if is_literate(&input.file.language) {
         bail!(
             "{}: `{measure}` measures comment lines per file, which is not \
              supported for the literate language {:?}; tokei counts its prose \
              as comments",
-            file.path.display(),
-            file.language,
+            input.file.path.display(),
+            input.file.language,
         );
     }
     let Some(limit) = cap.lines else {
         bail!(
             "{}: `{measure}` takes lines only, but the cap on the {:?} file \
              sets only bytes",
-            file.path.display(),
-            file.language,
+            input.file.path.display(),
+            input.file.language,
         );
     };
     let count = match effective
@@ -45,8 +43,8 @@ pub(super) fn comment_gauges(
         .as_ref()
         .and_then(|scope| scope.contains.as_deref())
     {
-        Some(contains) => matching_lines(file, measure, contains)?,
-        None => file.comments,
+        Some(contains) => matching_lines(input, measure, contains)?,
+        None => input.file.comments,
     };
     gauges.push(ScopeGauge {
         scope: measure.to_owned(),
@@ -60,20 +58,8 @@ pub(super) fn comment_gauges(
 }
 
 /// Counts the comment lines in nodes holding `contains`, across the file.
-fn matching_lines(file: &FileStats, measure: &str, contains: &str) -> Result<u64> {
-    let blocks = extract(
-        &file.path,
-        &file.language,
-        measure,
-        Gap::Any,
-        Some(contains),
-    )
-    .with_context(|| {
-        format!(
-            "{}: the `{measure}` cap cannot be checked",
-            file.path.display()
-        )
-    })?;
+fn matching_lines(input: &FileInput<'_>, measure: &str, contains: &str) -> Result<u64> {
+    let blocks = super::extract_blocks(input, measure, Gap::Any, Some(contains))?;
     Ok(blocks.iter().map(|block| block.lines).sum())
 }
 
