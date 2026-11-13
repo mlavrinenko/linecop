@@ -11,6 +11,7 @@ mod config_scopes;
 mod config_selectors;
 mod group_paths;
 mod library;
+mod limits;
 mod messages;
 mod skill_fixture;
 mod subcommands;

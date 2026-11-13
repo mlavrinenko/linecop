@@ -3,7 +3,7 @@
 #show: task.with(
   title: "Add CLI limit overrides",
   kind: "feat",
-  status: proposed(2026, 11, 13),
+  status: wip(2026, 11, 14),
   difficulty: 3,
   tags: ("cli", "stateless"),
   links: parent("rework-config-around-groups-restrictions-and-rules.typ")
