@@ -5,7 +5,7 @@
   kind: "feat",
   difficulty: 5,
   tags: ("api", "stateless"),
-  status: wip(2026, 11, 14),
+  status: done(2026, 11, 14),
   links: depends-on("apply-config-rules-in-one-resolver.typ")
     + depends-on("carry-config-v1-policy-through-checker-and-report.typ")
     + depends-on("migrate-the-suite-to-config-v1.typ"),

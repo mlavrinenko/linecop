@@ -91,4 +91,11 @@ Generated files get `exclude`; hand-written ones that are honestly big get a
   `bytes`, `max_bytes`, `baseline-max-bytes` and `message`, each when it
   applies.
 
+## Check a buffer
+
+For a buffer that is not on disk, call `linecop::check_content(path, source,
+&config, language, baseline)`. It returns the same report as `run` and never
+reads the path, so an editor can check unsaved text; `language` overrides the
+extension or shebang when the path names none.
+
 Never parse the text output.

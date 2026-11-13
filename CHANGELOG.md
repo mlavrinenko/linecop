@@ -28,6 +28,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `scopes.<measure>.message`, which wins over the built-in sentence; a later
   rule that changes a cap drops an unset message instead of inheriting the
   broader one, and `scopes.file.message` is the file cap's fallback
+- `check_content`, a library entry point that checks an in-memory buffer with an
+  explicit or detected language and no filesystem read. Groups, rules, count
+  mode and every cap apply exactly as in `run`
 
 ### Changed
 

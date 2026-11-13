@@ -53,8 +53,6 @@ linecop [PATH] <COMMAND>
 | `1` | Violations found — the codebase needs attention |
 | `2` | Operational error — the check never ran: malformed or unreadable config, unknown language, invalid override glob, missing scan path, I/O failure, bad CLI arguments |
 
-In a gate recipe, treat `2` as a broken gate rather than as violations.
-
 ### Examples
 
 ```bash
@@ -65,12 +63,20 @@ linecop --hidden                      # include dot-directories
 linecop schema > linecop-schema.json  # JSON Schema for editors
 ```
 
-JSON output is one object per violating file with `path` and `language`, plus
-`lines`, `limit` and `baseline-limit` for a file line cap, and `bytes`,
-`max_bytes` and `baseline-max-bytes` for a byte cap. A scope-only breach has
-none of those. Its `scopes` array lists each breaching scope with `scope`,
-`start`/`end` (1-based, blocks only), `count`, `limit`, `baseline-limit`, `bytes`,
-`max_bytes`, `baseline-max-bytes` and `message`, each when it applies.
+JSON output is one object per violating file with `path`, `language` and the
+`lines`, `limit` and `baseline-limit` of a file line cap, plus `bytes`,
+`max_bytes` and `baseline-max-bytes` for a byte cap. Its `scopes` array names
+each breaching scope with `scope`, `start`/`end` (blocks only), the same counts
+and `message`, each when it applies.
+
+## Library
+
+`check_content` checks a buffer that is not on disk; the path selects rules but
+is never read, and `language` overrides extension or shebang detection.
+
+```rust
+let report = linecop::check_content(path, source, &config, None, 100)?;
+```
 
 ## Configuration
 
@@ -119,8 +125,8 @@ takes lines only; a `comment` byte cap measures comment text (delimiters in, cod
 A cap may also carry a one-line `message`, printed once per measure per file on
 over and near rows. The cap's message wins, then `scopes.<measure>.message`,
 then the built-in sentence. A later rule that changes a cap owns its message, so
-an omitted one falls back to the scope, never to the broader cap.
-`scopes.file.message` is the file cap's fallback, and `file` takes only that key.
+an omitted one falls back to the scope. `scopes.file.message` is the file cap's
+fallback, and `file` takes only that key.
 
 `comment` and `comments` exist without a `scopes` key; `scopes` tunes them.
 `gap` allows that many blank lines inside one block (default `any`, `0` splits
@@ -141,9 +147,8 @@ scopes:
   todo_total: { select: comment-lines, contains: TODO, message: too many TODOs }
 ```
 
-`count_mode` governs only the file gauge. `comments` is independent and counts
-the full-line comments tokei sees: a trailing `// note` after code and the
-code-sharing first line of a trailing `/* ... */` do not count; continuations do.
+`count_mode` governs only the file gauge; `comments` counts the full-line
+comments tokei sees, so trailing snippets and code-sharing block lines stay out.
 
 An override pattern is a `.gitignore` line read from `root`, so it matches wherever you scan:
 
@@ -158,13 +163,11 @@ An override pattern is a `.gitignore` line read from `root`, so it matches where
 The first match wins; `!` negation is not supported, so order the overrides.
 
 An override sets `file`, `comment` or `comments`; `limit` and `max_bytes` alias
-`file.lines` and `file.bytes`, and setting both spellings of one field is an
-error. A field the override leaves unset keeps the language's cap for that scope.
+`file.lines` and `file.bytes`, and setting both spellings is an error. Unset fields keep the language's cap.
 
-A line limit does not bound paragraphs, so `file.bytes` caps size too. The file
-breaches when either is over: `--- CONTRIBUTING.md: 31204 bytes (max_bytes:
-14000, +17204 over)`. Override caps need no `limits` entry: `docs/*.typ` with
-`limit: 300` holds with no `Typst` key.
+A line limit does not bound paragraphs, so `file.bytes` caps size too: `---
+CONTRIBUTING.md: 31204 bytes (max_bytes: 14000, +17204 over)`. Override caps
+need no `limits` entry: `docs/*.typ` with `limit: 300` holds with no `Typst` key.
 
 ### Config in `.config/`
 
@@ -181,10 +184,7 @@ overrides:
     exclude: true
 ```
 
-A bare `linecop` and `-c` both read it the same, so it needs `root: ..` either way.
-
-Dot-prefixed paths are skipped unless `include_hidden: true` or `--hidden` is
-set; then VCS metadata and gitignored paths still stay out.
+Dot-prefixed paths need `include_hidden: true` or `--hidden`; VCS and gitignored paths still stay out.
 
 ## Agent skill
 
