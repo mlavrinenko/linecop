@@ -8,7 +8,9 @@ restrictions:
   docs: { file: 200 }
 groups:
   review: [{ path: "REVIEW.md" }]
-rules: [{ where: review, apply: ignore }, { where: languages.Rust, apply: source }, { where: languages.Markdown, apply: docs }]
+  web: [{ path: "www/**" }]
+  generated: [{ path: "linecop-schema.json" }]
+rules: [{ where: review, apply: ignore }, { where: web, apply: ignore }, { where: generated, apply: ignore }, { where: languages.Rust, apply: source }, { where: languages.Markdown, apply: docs }]
 scopes:
   comment-block:
     gap: 0
