@@ -3,7 +3,7 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use super::{Cap, Config, CountMode, Gap, Override, Per, ScopeCaps, load, validate};
+use super::{Apply, Cap, CapSet, CapValue, Config, Count, Gap, Select, load, validate};
 
 mod rejections;
 
@@ -25,191 +25,308 @@ fn error(yaml: &str) -> String {
 #[test]
 fn parse_valid_config() {
     let yaml = r#"
-count_mode: code
-limits:
-  Rust: 500
-  Markdown: 200
-overrides:
-  - pattern: "RESEARCH.md"
-    exclude: true
-  - pattern: "src/generated_*.rs"
-    limit: 1000
+version: 1
+count: code
+default:
+  file:
+    lines: 500
+    bytes: 20000
+    message: split this file
+  comment-block: 4
+  comment-lines: 40
+restrictions:
+  hardcore:
+    file: 100
+    comment-block:
+      lines: 2
+      bytes: 200
+groups:
+  generated:
+    - path: "src/generated_*.rs"
+  rust_tests:
+    - path: "tests/**"
+      language: Rust
+rules:
+  - where: "languages.Rust && generated"
+    apply: hardcore
+  - where: "!generated"
+    apply: [hardcore]
+  - where: generated
+    apply: ignore
+scopes:
+  todo:
+    select: comment-block
+    gap: 0
+    message: too many TODO lines
 "#;
     let config = parse(yaml);
-    assert_eq!(config.count_mode, CountMode::Code);
-    assert_eq!(config.limits.len(), 2);
-    assert_eq!(config.overrides.len(), 2);
+    assert_eq!(config.version, 1);
+    assert_eq!(config.count, Count::Code);
+    assert_eq!(config.restrictions.len(), 1);
+    assert_eq!(config.groups.len(), 2);
+    assert_eq!(config.rules.len(), 3);
+    assert_eq!(config.scopes.len(), 1);
     validate(&config).expect("valid");
 }
 
 #[test]
 fn parse_minimal_config() {
-    let yaml = "limits:\n  Rust: 500\n";
-    let config = parse(yaml);
-    assert_eq!(config.count_mode, CountMode::Total);
-    assert!(config.overrides.is_empty());
-    validate(&config).expect("valid");
-}
-
-#[test]
-fn limits_scalar_is_the_file_line_cap() {
-    let config = parse("limits:\n  Rust: 500\n");
-    let caps = config.limits.get("Rust").expect("Rust");
-    assert_eq!(caps.file, Some(Cap::lines(500)));
-    assert_eq!(caps.comment, None);
-    assert_eq!(caps.comments, None);
-}
-
-#[test]
-fn limits_scope_map_parses_each_scope() {
-    let yaml = r"
-limits:
-  Rust:
-    file:
-      lines: 500
-      bytes: 20000
-    comment: 3
-    comments:
-      lines: 30
-";
-    let config = parse(yaml);
-    let caps = config.limits.get("Rust").expect("Rust");
-    assert_eq!(caps.file, Some(Cap::new(Some(500), Some(20000))));
-    assert_eq!(caps.comment, Some(Cap::lines(3)));
-    assert_eq!(caps.comments, Some(Cap::lines(30)));
-    validate(&config).expect("valid");
-}
-
-#[test]
-fn limits_file_bytes_is_the_language_byte_cap() {
-    let config = parse("limits:\n  Markdown:\n    file:\n      bytes: 14000\n");
+    let config = parse("version: 1\n");
+    assert_eq!(config.count, Count::Total);
+    assert!(!config.hidden);
     assert_eq!(
-        config.base_file_cap("Markdown"),
-        Cap::bytes(14000),
-        "a byte-only language cap survives with no line cap"
+        config.default.get("file"),
+        Some(&CapValue::Limited(Cap::lines(super::DEFAULT_LIMIT)))
+    );
+    validate(&config).expect("valid");
+}
+
+#[test]
+fn default_scalar_is_the_file_line_cap() {
+    let config = parse("version: 1\ndefault: 300\n");
+    assert_eq!(
+        config.default.get("file"),
+        Some(&CapValue::Limited(Cap::lines(300)))
     );
 }
 
 #[test]
-fn unknown_language_rejected() {
-    let yaml = "limits:\n  FakeLang: 100\n";
+fn default_map_names_each_measure() {
+    let yaml = "\
+version: 1
+default:
+  file:
+    lines: 500
+    bytes: 20000
+  comment-block: 4
+  comment-lines: 40
+";
     let config = parse(yaml);
-    let err = validate(&config).expect_err("should reject unknown language");
-    assert!(err.to_string().contains("unknown language"));
-}
-
-#[test]
-fn override_without_cap_or_exclude_rejected() {
-    let yaml = r#"
-limits:
-  Rust: 500
-overrides:
-  - pattern: "*.rs"
-"#;
-    let config = parse(yaml);
-    let err = validate(&config).expect_err("should reject override without a cap");
-    assert!(err.to_string().contains("must set a cap"));
-}
-
-#[test]
-fn override_with_only_max_bytes_accepted() {
-    let yaml = r#"
-limits:
-  Markdown: 200
-overrides:
-  - pattern: "./CONTRIBUTING.md"
-    max_bytes: 14000
-"#;
-    let config = parse(yaml);
-    let ovr = config.overrides.first().expect("override");
-    assert_eq!(ovr.max_bytes, Some(14000));
-    assert_eq!(ovr.file_cap(), Cap::bytes(14000));
+    assert_eq!(
+        config.default.get("file"),
+        Some(&CapValue::Limited(Cap::new(Some(500), Some(20000))))
+    );
+    assert_eq!(
+        config.default.get("comment-block"),
+        Some(&CapValue::Limited(Cap::lines(4)))
+    );
+    assert_eq!(
+        config.default.get("comment-lines"),
+        Some(&CapValue::Limited(Cap::lines(40)))
+    );
     validate(&config).expect("valid");
 }
 
 #[test]
-fn scalar_aliases_fold_into_the_file_cap() {
-    let yaml = r#"
-limits:
-  Rust: 500
-overrides:
-  - pattern: "*.rs"
-    limit: 10
-    max_bytes: 20
-"#;
+fn a_cap_map_carries_a_message() {
+    let yaml = "\
+version: 1
+default:
+  file:
+    lines: 500
+    message: split this file
+";
     let config = parse(yaml);
-    let ovr = config.overrides.first().expect("override");
-    assert_eq!(ovr.file_cap(), Cap::new(Some(10), Some(20)));
-    validate(&config).expect("valid");
+    let Some(CapValue::Limited(cap)) = config.default.get("file") else {
+        panic!("file is capped");
+    };
+    assert_eq!(cap.message.as_deref(), Some("split this file"));
 }
 
 #[test]
-fn a_file_scope_keeps_the_fields_the_alias_does_not_set() {
-    let yaml = r#"
-limits:
-  Rust: 500
-overrides:
-  - pattern: "*.rs"
-    limit: 10
-    file:
-      bytes: 20
-"#;
-    let config = parse(yaml);
-    let ovr = config.overrides.first().expect("override");
-    assert_eq!(ovr.file_cap(), Cap::new(Some(10), Some(20)));
-    validate(&config).expect("valid");
+fn false_disables_a_cap() {
+    let config = parse("version: 1\ndefault:\n  file: false\n");
+    assert_eq!(config.default.get("file"), Some(&CapValue::Off));
+    validate(&config).expect("false is a valid cap");
 }
 
 #[test]
-fn has_any_cap_covers_each_scope() {
+fn false_default_starts_empty() {
+    let config = parse("version: 1\ndefault: false\n");
+    assert!(config.default.is_empty());
+    validate(&config).expect("an empty default is valid");
+}
+
+#[test]
+fn a_default_map_replaces_the_builtin_base() {
+    let config = parse("version: 1\ndefault:\n  comment-block: 4\n");
+    assert_eq!(config.default.len(), 1);
+    assert!(
+        config.default.get("file").is_none(),
+        "a map does not merge with the built-in file cap"
+    );
+}
+
+#[test]
+fn count_values_parse() {
     let cases = [
-        ("file: 3\n", Cap::lines(3)),
-        ("comment: 3\n", Cap::default()),
-        ("comments: 3\n", Cap::default()),
+        ("total", Count::Total),
+        ("code", Count::Code),
+        ("code-comments", Count::CodeComments),
     ];
-    for (field, file_cap) in cases {
-        let yaml = format!("limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n    {field}");
-        let config = parse(&yaml);
-        let ovr = config.overrides.first().expect("override");
-        assert!(ovr.has_any_cap(), "{field}");
-        assert_eq!(ovr.file_cap(), file_cap, "{field}");
+    for (value, expected) in cases {
+        let config = parse(&format!("version: 1\ncount: {value}\n"));
+        assert_eq!(config.count, expected);
     }
 }
 
 #[test]
-fn exclude_only_override_has_no_cap() {
-    let ovr = Override {
-        pattern: "*.md".into(),
-        limit: None,
-        max_bytes: None,
-        file: None,
-        comment: None,
-        comments: None,
-        exclude: true,
-    };
-    assert!(!ovr.has_any_cap());
-    assert!(ovr.exclude);
+fn hidden_defaults_to_false() {
+    assert!(!parse("version: 1\n").hidden);
 }
 
 #[test]
-fn invalid_glob_pattern_rejected() {
-    let yaml = r#"
-limits:
-  Rust: 500
-overrides:
-  - pattern: "[z-a]"
-    exclude: true
-"#;
+fn hidden_parses() {
+    let config = parse("version: 1\nhidden: true\n");
+    assert!(config.hidden);
+    validate(&config).expect("valid");
+}
+
+#[test]
+fn groups_parse_selectors() {
+    let yaml = "\
+version: 1
+groups:
+  generated:
+    - path: \"src/*.rs\"
+    - language: Rust
+";
     let config = parse(yaml);
-    let err = validate(&config).expect_err("should reject invalid glob");
-    assert!(err.to_string().contains("invalid pattern"));
+    let group = config.groups.get("generated").expect("group");
+    assert_eq!(group.len(), 2);
+    assert_eq!(group[0].path.as_deref(), Some("src/*.rs"));
+    assert_eq!(group[1].language.as_deref(), Some("Rust"));
+    validate(&config).expect("valid");
 }
 
 #[test]
-fn deny_unknown_fields() {
-    let yaml = "limits:\n  Rust: 500\nunknown_field: true\n";
-    let result = serde_yml::from_str::<Config>(yaml);
-    assert!(result.is_err());
+fn restrictions_parse() {
+    let config = parse("version: 1\nrestrictions:\n  hardcore:\n    file: 100\n");
+    let restriction = config.restrictions.get("hardcore").expect("restriction");
+    assert_eq!(
+        restriction.get("file"),
+        Some(&CapValue::Limited(Cap::lines(100)))
+    );
+}
+
+#[test]
+fn rule_apply_forms_parse() {
+    let yaml = "\
+version: 1
+restrictions:
+  one: {file: 1}
+  two: {file: 2}
+rules:
+  - where: a
+    apply: one
+  - where: b
+    apply: [one, two]
+  - where: c
+    apply: ignore
+";
+    let config = parse(yaml);
+    assert!(matches!(
+        config.rules[0].apply,
+        Apply::Restriction(ref name) if name == "one"
+    ));
+    assert_eq!(
+        config.rules[1].apply,
+        Apply::Restrictions(vec!["one".to_owned(), "two".to_owned()])
+    );
+    assert_eq!(config.rules[2].apply, Apply::Ignore);
+    validate(&config).expect("valid");
+}
+
+#[test]
+fn builtin_scopes_exist_without_a_scopes_key() {
+    let config = parse("version: 1\n");
+    let block = config.scope("comment-block").expect("comment-block");
+    assert_eq!(block.select, Select::CommentBlock);
+    assert_eq!(block.gap, Some(Gap::Any));
+    assert!(!block.message.is_empty());
+    let lines = config.scope("comment-lines").expect("comment-lines");
+    assert_eq!(lines.select, Select::CommentLines);
+    assert_eq!(lines.gap, None);
+    assert!(!lines.message.is_empty());
+    assert!(config.scope("todo").is_none());
+}
+
+#[test]
+fn scopes_customize_the_builtins() {
+    let yaml = "\
+version: 1
+scopes:
+  comment-block:
+    gap: 2
+    message: keep comments short
+  comment-lines:
+    message: fewer comments
+";
+    let config = parse(yaml);
+    validate(&config).expect("valid");
+    let block = config.scope("comment-block").expect("comment-block");
+    assert_eq!(block.gap, Some(Gap::Max(2)));
+    assert_eq!(block.message, "keep comments short");
+    let lines = config.scope("comment-lines").expect("comment-lines");
+    assert_eq!(lines.message, "fewer comments");
+}
+
+#[test]
+fn custom_scopes_select_one_measure() {
+    let yaml = "\
+version: 1
+scopes:
+  todo:
+    select: comment-block
+    gap: 0
+    message: too many TODOs
+  todo_total:
+    select: comment-lines
+";
+    let config = parse(yaml);
+    validate(&config).expect("valid");
+    let todo = config.scope("todo").expect("todo");
+    assert_eq!(todo.select, Select::CommentBlock);
+    assert_eq!(todo.gap, Some(Gap::Max(0)));
+    let total = config.scope("todo_total").expect("todo_total");
+    assert_eq!(total.select, Select::CommentLines);
+    assert_eq!(total.gap, None);
+    assert!(!total.message.is_empty(), "a custom scope gets a default");
+}
+
+#[test]
+fn cap_sets_accept_custom_scopes() {
+    let yaml = "\
+version: 1
+default:
+  file: 500
+  todo: 2
+scopes:
+  todo:
+    select: comment-lines
+";
+    load_yaml(yaml).expect("a custom scope is a valid cap-set key");
+}
+
+#[test]
+fn default_is_the_base_caps() {
+    let config = parse("version: 1\ndefault: 300\n");
+    assert_eq!(
+        config.base_caps().get("file"),
+        Some(&CapValue::Limited(Cap::lines(300)))
+    );
+}
+
+#[test]
+fn fallback_config_has_the_builtin_base() {
+    let cfg = Config::fallback();
+    assert_eq!(cfg.version, 1);
+    assert_eq!(cfg.count, Count::Total);
+    assert_eq!(
+        cfg.default.get("file"),
+        Some(&CapValue::Limited(Cap::lines(super::DEFAULT_LIMIT)))
+    );
+    assert!(!cfg.hidden);
 }
 
 #[test]
@@ -217,11 +334,11 @@ fn load_from_file() {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join(".linecop.yaml");
     let mut file = std::fs::File::create(&path).expect("create");
-    write!(file, "limits:\n  Rust: 500\n").expect("write");
+    write!(file, "version: 1\ndefault: 300\n").expect("write");
     let config = load(&path).expect("load");
     assert_eq!(
-        config.limits.get("Rust").and_then(|caps| caps.file),
-        Some(Cap::lines(500))
+        config.default.get("file"),
+        Some(&CapValue::Limited(Cap::lines(300)))
     );
 }
 
@@ -237,7 +354,7 @@ fn base_dir_under_dot_config(head: &str) -> (Option<PathBuf>, PathBuf) {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join(".config/linecop.yaml");
     std::fs::create_dir(dir.path().join(".config")).expect("mkdir");
-    std::fs::write(&path, format!("{head}limits:\n  Rust: 500\n")).expect("write");
+    std::fs::write(&path, format!("{head}version: 1\n")).expect("write");
     let config = load(&path).expect("load");
     (config.base_dir, dir.path().canonicalize().expect("canon"))
 }
@@ -255,203 +372,65 @@ fn load_resolves_root_from_the_config_directory() {
 }
 
 #[test]
-fn fallback_config_has_default_limit() {
-    let cfg = Config::fallback();
-    assert!(cfg.limits.is_empty());
-    assert!(cfg.scopes.is_empty());
-    assert_eq!(cfg.default_limit, Some(super::DEFAULT_LIMIT));
+fn deny_unknown_fields() {
+    let result = serde_yml::from_str::<Config>("version: 1\nunknown_field: true\n");
+    assert!(result.is_err());
 }
 
 #[test]
-fn default_limit_applies_only_to_unlisted_languages() {
-    let mut config = Config::fallback();
-    config.limits.insert(
-        "Rust".to_owned(),
-        ScopeCaps {
-            comment: Some(Cap::lines(3)),
-            ..ScopeCaps::default()
-        },
+fn a_missing_version_does_not_parse() {
+    let result = serde_yml::from_str::<Config>("");
+    assert!(result.is_err());
+}
+
+#[test]
+fn an_unsupported_version_is_rejected() {
+    let err = error("version: 2\n");
+    assert!(err.contains("version"), "{err}");
+}
+
+#[test]
+fn overlay_keeps_unset_fields_and_drops_an_unset_message() {
+    let base = CapValue::Limited(Cap {
+        lines: Some(500),
+        bytes: Some(1000),
+        message: Some("base".to_owned()),
+    });
+    let over = CapValue::Limited(Cap {
+        lines: Some(100),
+        bytes: None,
+        message: None,
+    });
+    assert_eq!(
+        over.overlay(base),
+        CapValue::Limited(Cap {
+            lines: Some(100),
+            bytes: Some(1000),
+            message: None,
+        })
     );
-    assert_eq!(config.base_file_cap("Rust"), Cap::default());
-    assert_eq!(config.base_file_cap("Python"), Cap::lines(500));
 }
 
 #[test]
-fn count_mode_default_is_total() {
-    let yaml = "limits:\n  Rust: 500\n";
-    let config = parse(yaml);
-    assert_eq!(config.count_mode, CountMode::Total);
+fn false_wins_an_overlay() {
+    assert_eq!(
+        CapValue::Off.overlay(CapValue::Limited(Cap::lines(5))),
+        CapValue::Off
+    );
+    assert_eq!(
+        CapValue::Limited(Cap::lines(5)).overlay(CapValue::Off),
+        CapValue::Limited(Cap::lines(5))
+    );
 }
 
 #[test]
-fn count_mode_code_comments() {
-    let yaml = "count_mode: code-comments\nlimits:\n  Rust: 500\n";
-    let config = parse(yaml);
-    assert_eq!(config.count_mode, CountMode::CodeComments);
+fn cap_set_scalar_is_a_file_cap() {
+    let set: CapSet = serde_yml::from_str("7\n").expect("scalar cap set");
+    assert_eq!(set.get("file"), Some(&CapValue::Limited(Cap::lines(7))));
 }
 
 #[test]
-fn exclude_dirs_defaults_to_target() {
-    let yaml = "limits:\n  Rust: 500\n";
-    let config = parse(yaml);
-    assert_eq!(config.exclude_dirs, vec!["target"]);
-}
-
-#[test]
-fn exclude_dirs_custom() {
-    let yaml = "limits:\n  Rust: 500\nexclude_dirs:\n  - vendor\n  - dist\n";
-    let config = parse(yaml);
-    assert_eq!(config.exclude_dirs, vec!["vendor", "dist"]);
-}
-
-#[test]
-fn include_hidden_defaults_to_false() {
-    let yaml = "limits:\n  Rust: 500\n";
-    let config = parse(yaml);
-    assert!(!config.include_hidden);
-}
-
-#[test]
-fn include_hidden_parsed() {
-    let yaml = "limits:\n  Rust: 500\ninclude_hidden: true\n";
-    let config = parse(yaml);
-    assert!(config.include_hidden);
-    validate(&config).expect("valid");
-}
-
-#[test]
-fn fallback_config_excludes_hidden() {
-    assert!(!Config::fallback().include_hidden);
-}
-
-#[test]
-fn builtin_comment_scopes_exist_without_a_scopes_key() {
-    let config = parse("limits:\n  Rust: 500\n");
-    let comment = config.scope("comment").expect("comment");
-    assert_eq!(comment.per, Per::Block);
-    assert_eq!(comment.gap, Some(Gap::Any));
-    assert!(!comment.message.is_empty());
-    let comments = config.scope("comments").expect("comments");
-    assert_eq!(comments.per, Per::File);
-    assert_eq!(comments.gap, None);
-    assert!(!comments.message.is_empty());
-    assert!(config.scope("todo").is_none());
-}
-
-#[test]
-fn scopes_customize_the_builtins() {
-    let yaml = r"
-limits:
-  Rust: 500
-scopes:
-  comment:
-    gap: 2
-    message: keep comments short
-  comments:
-    message: fewer comments
-";
-    let config = parse(yaml);
-    validate(&config).expect("valid");
-    let comment = config.scope("comment").expect("comment");
-    assert_eq!(comment.gap, Some(Gap::Max(2)));
-    assert_eq!(comment.message, "keep comments short");
-    let comments = config.scope("comments").expect("comments");
-    assert_eq!(comments.message, "fewer comments");
-}
-
-#[test]
-fn a_scope_may_move_to_the_whole_file_without_a_gap() {
-    let yaml = "limits:\n  Rust: 500\nscopes:\n  comment:\n    per: file\n";
-    let config = parse(yaml);
-    validate(&config).expect("valid");
-    let comment = config.scope("comment").expect("comment");
-    assert_eq!(comment.per, Per::File);
-    assert_eq!(comment.gap, None);
-    assert_eq!(comment.message, "too many comment lines");
-}
-
-#[test]
-fn a_scope_moved_to_blocks_defaults_to_gap_any() {
-    let yaml = "limits:\n  Rust: 500\nscopes:\n  comments:\n    per: block\n";
-    let config = parse(yaml);
-    validate(&config).expect("valid");
-    let comments = config.scope("comments").expect("comments");
-    assert_eq!(comments.per, Per::Block);
-    assert_eq!(comments.gap, Some(Gap::Any));
-    assert_eq!(comments.message, "comment block is too long");
-}
-
-#[test]
-fn comments_moved_to_blocks_accepts_a_byte_cap() {
-    let yaml = r"
-limits:
-  Rust:
-    comments:
-      bytes: 100
-scopes:
-  comments:
-    per: block
-";
-    let config = load_yaml(yaml).expect("a block scope may cap bytes");
-    assert_eq!(config.scope("comments").expect("comments").per, Per::Block);
-}
-
-#[test]
-fn comment_moved_to_files_rejects_a_byte_cap() {
-    let yaml = r"
-limits:
-  Rust:
-    comment:
-      bytes: 100
-scopes:
-  comment:
-    per: file
-";
-    let err = error(yaml);
-    assert!(err.contains("`comment` measures per file"), "{err}");
-    assert!(err.contains("lines only"), "{err}");
-}
-
-#[test]
-fn a_file_wide_comment_scope_on_markdown_is_literate() {
-    let yaml = r"
-limits:
-  Markdown:
-    comment: 3
-scopes:
-  comment:
-    per: file
-";
-    let err = error(yaml);
-    assert!(err.contains("literate"), "{err}");
-    assert!(err.contains("Markdown"), "{err}");
-}
-
-#[test]
-fn comments_moved_to_blocks_skip_the_literate_check() {
-    let yaml = r"
-limits:
-  Markdown:
-    comments: 30
-scopes:
-  comments:
-    per: block
-";
-    load_yaml(yaml).expect("a block scope does not read tokei's prose count");
-}
-
-#[test]
-fn a_block_comment_scope_accepts_a_byte_cap() {
-    let yaml = "limits:\n  Rust:\n    comment:\n      bytes: 100\n";
-    load_yaml(yaml).expect("comment is a block scope, so bytes are allowed");
-}
-
-#[test]
-fn a_comment_cap_needs_a_comment_grammar() {
-    for language in ["JSON", "Markdown"] {
-        let yaml = format!("limits:\n  {language}:\n    comment: 2\n");
-        let err = error(&yaml);
-        assert!(err.contains(language), "{err}");
-        assert!(err.contains(&format!("limits.{language}.comment")), "{err}");
-    }
+fn cap_set_false_is_empty() {
+    let set: CapSet = serde_yml::from_str("false\n").expect("false cap set");
+    assert!(set.is_empty());
 }

@@ -1,34 +1,5 @@
 use anyhow::Result;
-use schemars::SchemaGenerator;
 use schemars::schema_for;
-
-/// Builds a JSON Schema for the `limits` map whose keys are constrained
-/// to the set of language names known to tokei and whose values are either a
-/// scalar line cap or a scope map.
-pub(crate) fn language_limits_schema(generator: &mut SchemaGenerator) -> schemars::Schema {
-    let value_schema = generator.subschema_for::<crate::config::ScopeCaps>();
-
-    let mut names: Vec<String> = tokei::LanguageType::list()
-        .iter()
-        .map(|(lt, _)| lt.name().to_owned())
-        .collect();
-    names.sort_unstable();
-    let names: Vec<serde_json::Value> = names.into_iter().map(serde_json::Value::String).collect();
-
-    let mut schema: schemars::Schema = serde_json::json!({
-        "description": "Per-language line limits. Keys are tokei language names (e.g. \"Rust\", \"Python\").",
-        "type": "object",
-        "propertyNames": { "enum": names },
-        "additionalProperties": value_schema.as_value(),
-    })
-    .try_into()
-    .expect("valid schema object");
-
-    // Drop the nested $defs that subschema_for may have produced — the
-    // top-level schema already carries definitions.
-    schema.remove("$defs");
-    schema
-}
 
 /// Generates a JSON Schema string for the linecop config format.
 ///

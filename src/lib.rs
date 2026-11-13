@@ -32,8 +32,8 @@ pub struct RunOptions<'a> {
     /// Baseline percentage (1-100). Files at or above this percentage of their
     /// limit are reported. Default: 100 (only files strictly over the limit).
     pub baseline: u8,
-    /// Scan dot-prefixed files and directories, overriding `include_hidden`
-    /// from the config when set.
+    /// Scan dot-prefixed files and directories, overriding `hidden` from the
+    /// config when set.
     pub hidden: bool,
 }
 
@@ -66,7 +66,7 @@ pub fn run(path: Option<&Path>, opts: &RunOptions<'_>) -> Result<bool> {
         config::Config::fallback()
     };
 
-    cfg.include_hidden |= opts.hidden;
+    cfg.hidden |= opts.hidden;
 
     let scan = match (path, &cfg.root, &cfg.base_dir) {
         (None, Some(_), Some(root)) => relative_to(root, &std::fs::canonicalize(&cwd)?),
@@ -138,7 +138,7 @@ mod tests {
 
         let cfg_path = dir.path().join(".linecop.yaml");
         let mut cfg_file = std::fs::File::create(&cfg_path).expect("create");
-        write!(cfg_file, "limits:\n  Rust: 500\n").expect("write");
+        writeln!(cfg_file, "version: 1").expect("write");
 
         let has_violations = run(Some(dir.path()), &opts_with_config(&cfg_path)).expect("run");
         assert!(!has_violations);
@@ -156,7 +156,7 @@ mod tests {
 
         let cfg_path = dir.path().join(".linecop.yaml");
         let mut cfg_file = std::fs::File::create(&cfg_path).expect("create");
-        write!(cfg_file, "limits:\n  Rust: 3\n").expect("write");
+        write!(cfg_file, "version: 1\ndefault: 3\n").expect("write");
 
         let has_violations = run(Some(dir.path()), &opts_with_config(&cfg_path)).expect("run");
         assert!(has_violations);
@@ -221,7 +221,7 @@ mod tests {
 
         let cfg_path = dir.path().join(".linecop.yaml");
         let mut cfg_file = std::fs::File::create(&cfg_path).expect("create");
-        write!(cfg_file, "limits:\n  Rust: 3\n").expect("write");
+        write!(cfg_file, "version: 1\ndefault: 3\n").expect("write");
 
         assert!(
             !run(Some(dir.path()), &opts_with_config(&cfg_path)).expect("run"),
@@ -250,7 +250,7 @@ mod tests {
 
         let cfg_path = dir.path().join(".linecop.yaml");
         let mut cfg_file = std::fs::File::create(&cfg_path).expect("create");
-        write!(cfg_file, "limits:\n  Rust: 5\n").expect("write");
+        write!(cfg_file, "version: 1\ndefault: 5\n").expect("write");
 
         let opts = RunOptions {
             config_path: Some(&cfg_path),

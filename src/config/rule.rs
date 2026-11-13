@@ -1,0 +1,155 @@
+//! `rules`: ordered selectors with the restrictions they apply.
+
+use std::borrow::Cow;
+use std::collections::BTreeSet;
+use std::fmt;
+
+use anyhow::{Result, bail};
+use schemars::{JsonSchema, Schema, SchemaGenerator};
+use serde::de::{self, SeqAccess, Visitor};
+use serde::{Deserialize, Deserializer, Serialize, Serializer};
+
+/// One ordered rule: when `where` holds, `apply` overlays its restrictions.
+#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
+#[serde(deny_unknown_fields)]
+pub struct Rule {
+    /// A boolean selector over group names and `languages.<name>`.
+    #[serde(rename = "where")]
+    pub r#where: String,
+    /// A restriction name, an array of names, or `ignore`.
+    pub apply: Apply,
+}
+
+/// What a matching rule does.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Apply {
+    /// Stop checking the file.
+    Ignore,
+    /// Overlay one restriction.
+    Restriction(String),
+    /// Overlay several restrictions in order.
+    Restrictions(Vec<String>),
+}
+
+impl<'de> Deserialize<'de> for Apply {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        deserializer.deserialize_any(ApplyVisitor)
+    }
+}
+
+struct ApplyVisitor;
+
+impl<'de> Visitor<'de> for ApplyVisitor {
+    type Value = Apply;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("a restriction name, an array of names, or `ignore`")
+    }
+
+    fn visit_str<E>(self, value: &str) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        if value == "ignore" {
+            Ok(Apply::Ignore)
+        } else {
+            Ok(Apply::Restriction(value.to_owned()))
+        }
+    }
+
+    fn visit_seq<A>(self, mut seq: A) -> Result<Self::Value, A::Error>
+    where
+        A: SeqAccess<'de>,
+    {
+        let mut names = Vec::new();
+        while let Some(name) = seq.next_element::<String>()? {
+            names.push(name);
+        }
+        Ok(Apply::Restrictions(names))
+    }
+}
+
+impl Serialize for Apply {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        match self {
+            Self::Ignore => serializer.serialize_str("ignore"),
+            Self::Restriction(name) => serializer.serialize_str(name),
+            Self::Restrictions(names) => names.serialize(serializer),
+        }
+    }
+}
+
+impl JsonSchema for Apply {
+    fn schema_name() -> Cow<'static, str> {
+        "Apply".into()
+    }
+
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn json_schema(_generator: &mut SchemaGenerator) -> Schema {
+        serde_json::json!({
+            "oneOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "array",
+                    "items": {
+                        "type": "string"
+                    },
+                    "minItems": 1
+                }
+            ]
+        })
+        .try_into()
+        .expect("valid apply schema")
+    }
+}
+
+/// Validates the structural shape of every rule.
+///
+/// # Errors
+/// Fails on an empty `where`, an empty restriction name, an empty or repeated
+/// `apply` array, or `ignore` inside an array.
+pub(super) fn validate(rules: &[Rule]) -> Result<()> {
+    for (idx, rule) in rules.iter().enumerate() {
+        let location = format!("rule #{}", idx + 1);
+        if rule.r#where.trim().is_empty() {
+            bail!("{location}: `where` is empty");
+        }
+        match &rule.apply {
+            Apply::Ignore => {}
+            Apply::Restriction(name) => {
+                if name.trim().is_empty() {
+                    bail!("{location}: `apply` names an empty restriction");
+                }
+            }
+            Apply::Restrictions(names) => {
+                if names.is_empty() {
+                    bail!("{location}: `apply` is an empty array");
+                }
+                let mut seen = BTreeSet::new();
+                for name in names {
+                    if name == "ignore" {
+                        bail!("{location}: `ignore` is a rule action, not an array entry");
+                    }
+                    if name.trim().is_empty() {
+                        bail!("{location}: `apply` names an empty restriction");
+                    }
+                    if !seen.insert(name) {
+                        bail!("{location}: `apply` names {name:?} twice");
+                    }
+                }
+            }
+        }
+    }
+    Ok(())
+}

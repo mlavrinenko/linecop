@@ -5,7 +5,7 @@
   kind: "feat",
   difficulty: 6,
   tags: ("config", "stateless"),
-  status: proposed(2026, 11, 13),
+  status: done(2026, 11, 13),
   links: parent("rework-config-around-groups-restrictions-and-rules.typ"),
 )
 

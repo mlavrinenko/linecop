@@ -1,36 +1,25 @@
 use std::borrow::Cow;
+use std::collections::BTreeMap;
 use std::fmt;
+use std::iter::FromIterator;
 
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::de::{self, MapAccess, Visitor};
 use serde::ser::SerializeMap as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
-/// The cap on one scope: a line count, a byte count, or both.
+/// The cap on one measure: a line count, a byte count, a message, or a mix.
 ///
-/// A scalar in YAML is the line count; `{ lines, bytes }` spells both.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+/// A scalar in YAML is the line count; `{ lines, bytes, message }` spells the
+/// fields out. A cap with neither `lines` nor `bytes` is invalid.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Cap {
     /// The line cap, if any.
     pub lines: Option<u64>,
     /// The byte cap, if any.
     pub bytes: Option<u64>,
-}
-
-#[derive(Deserialize)]
-#[serde(untagged)]
-enum CapRepr {
-    Lines(u64),
-    Fields(CapFields),
-}
-
-#[derive(Deserialize)]
-#[serde(deny_unknown_fields)]
-struct CapFields {
-    #[serde(default)]
-    lines: Option<u64>,
-    #[serde(default)]
-    bytes: Option<u64>,
+    /// The message reported when the cap breaches.
+    pub message: Option<String>,
 }
 
 impl Cap {
@@ -40,6 +29,7 @@ impl Cap {
         Self {
             lines: Some(lines),
             bytes: None,
+            message: None,
         }
     }
 
@@ -49,45 +39,36 @@ impl Cap {
         Self {
             lines: None,
             bytes: Some(bytes),
+            message: None,
         }
     }
 
-    /// A cap from its optional fields, as `{ lines, bytes }` spells it.
+    /// A cap from its optional line and byte fields.
     #[must_use]
     pub const fn new(lines: Option<u64>, bytes: Option<u64>) -> Self {
-        Self { lines, bytes }
+        Self {
+            lines,
+            bytes,
+            message: None,
+        }
     }
 
-    /// Whether the cap sets neither field.
+    /// Whether the cap sets neither a line nor a byte count.
     #[must_use]
-    pub const fn is_empty(self) -> bool {
+    pub const fn is_empty(&self) -> bool {
         self.lines.is_none() && self.bytes.is_none()
     }
 
-    /// This cap over `base`: a field set here wins, an unset one keeps `base`.
+    /// This cap over `base`: a count set here wins, an unset one keeps `base`.
+    ///
+    /// The message never inherits: a rule that changes a cap owns its message,
+    /// and an omitted one falls back to the scope default, not to a broader cap.
     #[must_use]
-    pub const fn overlay(self, base: Self) -> Self {
+    pub fn overlay(self, base: &Self) -> Self {
         Self {
-            lines: match self.lines {
-                Some(lines) => Some(lines),
-                None => base.lines,
-            },
-            bytes: match self.bytes {
-                Some(bytes) => Some(bytes),
-                None => base.bytes,
-            },
-        }
-    }
-}
-
-impl<'de> Deserialize<'de> for Cap {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
-    where
-        D: Deserializer<'de>,
-    {
-        match CapRepr::deserialize(deserializer)? {
-            CapRepr::Lines(lines) => Ok(Self::lines(lines)),
-            CapRepr::Fields(fields) => Ok(Self::new(fields.lines, fields.bytes)),
+            lines: self.lines.or(base.lines),
+            bytes: self.bytes.or(base.bytes),
+            message: self.message,
         }
     }
 }
@@ -103,6 +84,9 @@ impl Serialize for Cap {
         }
         if let Some(bytes) = self.bytes {
             map.serialize_entry("bytes", &bytes)?;
+        }
+        if let Some(message) = &self.message {
+            map.serialize_entry("message", message)?;
         }
         map.end()
     }
@@ -137,6 +121,9 @@ impl JsonSchema for Cap {
                             "type": "integer",
                             "format": "uint64",
                             "minimum": 0
+                        },
+                        "message": {
+                            "type": "string"
                         }
                     },
                     "additionalProperties": false,
@@ -149,61 +136,91 @@ impl JsonSchema for Cap {
     }
 }
 
-/// The caps for one `limits` entry, keyed by scope.
-///
-/// A scalar is the `file` line cap; a map names each scope.
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize)]
-pub struct ScopeCaps {
-    /// Cap on the whole file.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub file: Option<Cap>,
-    /// Cap on one comment block.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub comment: Option<Cap>,
-    /// Cap on comment lines in the whole file.
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub comments: Option<Cap>,
+/// One cap-set entry: `false` disables the measure, a value caps it.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum CapValue {
+    /// The measure is not capped.
+    Off,
+    /// A line cap, a byte cap, or both, with an optional message.
+    Limited(Cap),
+}
+
+impl CapValue {
+    /// The cap when the measure is capped, `None` for `false`.
+    #[must_use]
+    pub fn cap(&self) -> Option<&Cap> {
+        match self {
+            Self::Off => None,
+            Self::Limited(cap) => Some(cap),
+        }
+    }
+
+    /// This value over `base`: `false` wins, else the caps overlay.
+    #[must_use]
+    pub fn overlay(self, base: Self) -> Self {
+        match self {
+            Self::Off => Self::Off,
+            Self::Limited(cap) => Self::Limited(match base {
+                Self::Off => cap,
+                Self::Limited(base) => cap.overlay(&base),
+            }),
+        }
+    }
+}
+
+impl From<Cap> for CapValue {
+    fn from(cap: Cap) -> Self {
+        Self::Limited(cap)
+    }
 }
 
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
-struct ScopeCapsFields {
+struct CapFields {
     #[serde(default)]
-    file: Option<Cap>,
+    lines: Option<u64>,
     #[serde(default)]
-    comment: Option<Cap>,
+    bytes: Option<u64>,
     #[serde(default)]
-    comments: Option<Cap>,
+    message: Option<String>,
 }
 
-impl ScopeCaps {
-    /// Whether the entry names no scope at all.
-    #[must_use]
-    pub const fn is_empty(&self) -> bool {
-        self.file.is_none() && self.comment.is_none() && self.comments.is_none()
+impl<'de> Deserialize<'de> for CapValue {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        deserializer.deserialize_any(CapValueVisitor)
     }
 }
 
-/// Reads a `limits` entry as a scalar or a scope map, keeping the map's own
-/// unknown-field error instead of an untagged enum's generic one.
-struct ScopeCapsVisitor;
+struct CapValueVisitor;
 
-impl<'de> Visitor<'de> for ScopeCapsVisitor {
-    type Value = ScopeCaps;
+impl<'de> Visitor<'de> for CapValueVisitor {
+    type Value = CapValue;
 
     fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
-        formatter.write_str("a line count or a map of `file`, `comment` and `comments` caps")
+        formatter.write_str("`false`, a line count, or a map of `lines`, `bytes` and `message`")
+    }
+
+    fn visit_bool<E>(self, value: bool) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        if value {
+            Err(E::custom(
+                "`true` is not a cap; write a line count, a map, or `false`",
+            ))
+        } else {
+            Ok(CapValue::Off)
+        }
     }
 
     fn visit_u64<E>(self, lines: u64) -> Result<Self::Value, E>
     where
         E: de::Error,
     {
-        Ok(ScopeCaps {
-            file: Some(Cap::lines(lines)),
-            comment: None,
-            comments: None,
-        })
+        Ok(CapValue::Limited(Cap::lines(lines)))
     }
 
     fn visit_i64<E>(self, lines: i64) -> Result<Self::Value, E>
@@ -219,27 +236,30 @@ impl<'de> Visitor<'de> for ScopeCapsVisitor {
     where
         A: MapAccess<'de>,
     {
-        let fields = ScopeCapsFields::deserialize(de::value::MapAccessDeserializer::new(map))?;
-        Ok(ScopeCaps {
-            file: fields.file,
-            comment: fields.comment,
-            comments: fields.comments,
-        })
+        let fields = CapFields::deserialize(de::value::MapAccessDeserializer::new(map))?;
+        Ok(CapValue::Limited(Cap {
+            lines: fields.lines,
+            bytes: fields.bytes,
+            message: fields.message,
+        }))
     }
 }
 
-impl<'de> Deserialize<'de> for ScopeCaps {
-    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+impl Serialize for CapValue {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
     where
-        D: Deserializer<'de>,
+        S: Serializer,
     {
-        deserializer.deserialize_any(ScopeCapsVisitor)
+        match self {
+            Self::Off => serializer.serialize_bool(false),
+            Self::Limited(cap) => cap.serialize(serializer),
+        }
     }
 }
 
-impl JsonSchema for ScopeCaps {
+impl JsonSchema for CapValue {
     fn schema_name() -> Cow<'static, str> {
-        "ScopeCaps".into()
+        "CapValue".into()
     }
 
     fn inline_schema() -> bool {
@@ -251,23 +271,175 @@ impl JsonSchema for ScopeCaps {
         serde_json::json!({
             "oneOf": [
                 {
+                    "type": "boolean",
+                    "const": false
+                },
+                cap.as_value().clone()
+            ]
+        })
+        .try_into()
+        .expect("valid cap value schema")
+    }
+}
+
+/// Caps keyed by measure name: `file`, the built-in comment measures and any
+/// custom scope. Open so custom scopes fit without a schema change.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub struct CapSet(BTreeMap<String, CapValue>);
+
+impl CapSet {
+    /// The built-in base: `{ file: 500 }`.
+    #[must_use]
+    pub fn builtin() -> Self {
+        let mut caps = Self::default();
+        caps.insert("file", CapValue::Limited(Cap::lines(super::DEFAULT_LIMIT)));
+        caps
+    }
+
+    /// The cap for `name`, or `None` when the set names no such measure.
+    #[must_use]
+    pub fn get(&self, name: &str) -> Option<&CapValue> {
+        self.0.get(name)
+    }
+
+    /// Whether the set names no measure at all.
+    #[must_use]
+    pub fn is_empty(&self) -> bool {
+        self.0.is_empty()
+    }
+
+    /// How many measures the set names.
+    #[must_use]
+    pub fn len(&self) -> usize {
+        self.0.len()
+    }
+
+    /// Adds or replaces the cap for `name`.
+    pub fn insert(&mut self, name: impl Into<String>, value: CapValue) -> Option<CapValue> {
+        self.0.insert(name.into(), value)
+    }
+
+    /// Iterates the measures in name order.
+    pub fn iter(&self) -> impl Iterator<Item = (&String, &CapValue)> {
+        self.0.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a CapSet {
+    type Item = (&'a String, &'a CapValue);
+    type IntoIter = std::collections::btree_map::Iter<'a, String, CapValue>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
+}
+
+impl FromIterator<(String, CapValue)> for CapSet {
+    fn from_iter<T: IntoIterator<Item = (String, CapValue)>>(iter: T) -> Self {
+        Self(iter.into_iter().collect())
+    }
+}
+
+impl<'de> Deserialize<'de> for CapSet {
+    fn deserialize<D>(deserializer: D) -> Result<Self, D::Error>
+    where
+        D: Deserializer<'de>,
+    {
+        deserializer.deserialize_any(CapSetVisitor)
+    }
+}
+
+struct CapSetVisitor;
+
+impl<'de> Visitor<'de> for CapSetVisitor {
+    type Value = CapSet;
+
+    fn expecting(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
+        formatter.write_str("`false`, a line count, or a map of measures to caps")
+    }
+
+    fn visit_bool<E>(self, value: bool) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        if value {
+            Err(E::custom(
+                "`true` is not a cap set; write a line count, a map, or `false`",
+            ))
+        } else {
+            Ok(CapSet::default())
+        }
+    }
+
+    fn visit_u64<E>(self, lines: u64) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        Ok(std::iter::once(("file".to_owned(), CapValue::Limited(Cap::lines(lines)))).collect())
+    }
+
+    fn visit_i64<E>(self, lines: i64) -> Result<Self::Value, E>
+    where
+        E: de::Error,
+    {
+        let lines =
+            u64::try_from(lines).map_err(|_| E::custom("a line count must be non-negative"))?;
+        self.visit_u64(lines)
+    }
+
+    fn visit_map<A>(self, map: A) -> Result<Self::Value, A::Error>
+    where
+        A: MapAccess<'de>,
+    {
+        let caps =
+            BTreeMap::<String, CapValue>::deserialize(de::value::MapAccessDeserializer::new(map))?;
+        Ok(CapSet(caps))
+    }
+}
+
+impl Serialize for CapSet {
+    fn serialize<S>(&self, serializer: S) -> Result<S::Ok, S::Error>
+    where
+        S: Serializer,
+    {
+        if self.0.is_empty() {
+            serializer.serialize_bool(false)
+        } else {
+            self.0.serialize(serializer)
+        }
+    }
+}
+
+impl JsonSchema for CapSet {
+    fn schema_name() -> Cow<'static, str> {
+        "CapSet".into()
+    }
+
+    fn inline_schema() -> bool {
+        true
+    }
+
+    fn json_schema(generator: &mut SchemaGenerator) -> Schema {
+        let value = generator.subschema_for::<CapValue>();
+        serde_json::json!({
+            "oneOf": [
+                {
+                    "type": "boolean",
+                    "const": false
+                },
+                {
                     "type": "integer",
                     "format": "uint64",
                     "minimum": 0
                 },
                 {
                     "type": "object",
-                    "properties": {
-                        "file": cap.clone(),
-                        "comment": cap.clone(),
-                        "comments": cap
-                    },
-                    "additionalProperties": false,
+                    "additionalProperties": value.as_value().clone(),
                     "minProperties": 1
                 }
             ]
         })
         .try_into()
-        .expect("valid scope caps schema")
+        .expect("valid cap set schema")
     }
 }

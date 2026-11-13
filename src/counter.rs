@@ -1,10 +1,9 @@
 use std::path::{Path, PathBuf};
-use std::str::FromStr as _;
 
-use anyhow::{Context as _, Result, anyhow};
-use tokei::{CodeStats, LanguageType, Languages};
+use anyhow::{Context as _, Result};
+use tokei::{CodeStats, Languages};
 
-use crate::config::{Config, Override};
+use crate::config::Config;
 
 /// Line-count statistics for a single file.
 #[derive(Debug, Clone)]
@@ -43,40 +42,20 @@ fn summarise(stats: &CodeStats) -> (u64, u64, u64) {
     (code, comments, blanks)
 }
 
-/// Counts lines for files under `root` that the config selects.
+/// Counts lines for every file under `root` that the ignore rules keep.
 ///
 /// # Errors
-/// Fails on an unknown language or a file that cannot be stat-ed.
+/// Fails on a file that cannot be stat-ed.
 pub fn count(root: &Path, config: &Config) -> Result<Vec<FileStats>> {
-    let override_caps = config.overrides.iter().any(Override::has_any_cap);
-    let types: Option<Vec<LanguageType>> = if config.limits.is_empty() || override_caps {
-        None
-    } else {
-        Some(
-            config
-                .limits
-                .keys()
-                .map(|name| {
-                    LanguageType::from_str(name)
-                        .map_err(|err| anyhow!("unknown language {name:?}: {err}"))
-                })
-                .collect::<Result<Vec<_>>>()?,
-        )
-    };
-
     let tokei_config = tokei::Config {
-        types,
-        hidden: Some(config.include_hidden),
+        hidden: Some(config.hidden),
         ..tokei::Config::default()
     };
 
-    let mut exclude_dirs: Vec<&str> = config.exclude_dirs.iter().map(String::as_str).collect();
-    if config.include_hidden {
-        exclude_dirs.extend(VCS_DIRS);
-    }
+    let exclude_dirs: &[&str] = if config.hidden { &VCS_DIRS } else { &[] };
 
     let mut languages = Languages::new();
-    languages.get_statistics(&[root], &exclude_dirs, &tokei_config);
+    languages.get_statistics(&[root], exclude_dirs, &tokei_config);
 
     let mut results = Vec::new();
     for (lang_type, language) in &languages {
@@ -105,8 +84,7 @@ pub fn count(root: &Path, config: &Config) -> Result<Vec<FileStats>> {
 #[allow(clippy::indexing_slicing)]
 mod tests {
     use super::count;
-    use crate::config::{Cap, CountMode, Override};
-    use crate::test_helpers::make_config;
+    use crate::test_helpers::config;
     use std::io::Write;
 
     #[test]
@@ -118,8 +96,7 @@ mod tests {
         writeln!(file, "    println!(\"hello\");").expect("write");
         writeln!(file, "}}").expect("write");
 
-        let config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-        let stats = count(dir.path(), &config).expect("count");
+        let stats = count(dir.path(), &config("version: 1\n")).expect("count");
 
         assert_eq!(stats.len(), 1);
         assert_eq!(stats[0].language, "Rust");
@@ -132,8 +109,7 @@ mod tests {
     #[test]
     fn count_empty_directory() {
         let dir = tempfile::tempdir().expect("tempdir");
-        let config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-        let stats = count(dir.path(), &config).expect("count");
+        let stats = count(dir.path(), &config("version: 1\n")).expect("count");
         assert!(stats.is_empty());
     }
 
@@ -146,8 +122,7 @@ mod tests {
         writeln!(file).expect("write");
         writeln!(file, "fn main() {{}}").expect("write");
 
-        let config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-        let stats = count(dir.path(), &config).expect("count");
+        let stats = count(dir.path(), &config("version: 1\n")).expect("count");
 
         assert_eq!(stats.len(), 1);
         assert_eq!(stats[0].comments, 1);
@@ -157,16 +132,15 @@ mod tests {
     }
 
     #[test]
-    fn ignores_unlisted_languages() {
+    fn counts_every_language() {
         let dir = tempfile::tempdir().expect("tempdir");
-        // Create a Python file but only list Rust in config
         let py_path = dir.path().join("hello.py");
         let mut file = std::fs::File::create(&py_path).expect("create");
         writeln!(file, "print('hello')").expect("write");
 
-        let config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-        let stats = count(dir.path(), &config).expect("count");
-        assert!(stats.is_empty());
+        let stats = count(dir.path(), &config("version: 1\n")).expect("count");
+        assert_eq!(stats.len(), 1);
+        assert_eq!(stats[0].language, "Python");
     }
 
     #[test]
@@ -176,102 +150,61 @@ mod tests {
         let rs_path = dir.path().join(".just/scripts/build.rs");
         std::fs::write(&rs_path, "fn build() {}\n").expect("write");
 
-        let config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-        let stats = count(dir.path(), &config).expect("count");
+        let stats = count(dir.path(), &config("version: 1\n")).expect("count");
         assert!(stats.is_empty(), "dot-directories are invisible by default");
     }
 
     #[test]
-    fn include_hidden_scans_dot_dirs() {
+    fn hidden_scans_dot_dirs() {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::create_dir_all(dir.path().join(".just/scripts")).expect("mkdir");
         let rs_path = dir.path().join(".just/scripts/build.rs");
         std::fs::write(&rs_path, "fn build() {}\n").expect("write");
 
-        let mut config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-        config.include_hidden = true;
-        let stats = count(dir.path(), &config).expect("count");
+        let mut cfg = config("version: 1\n");
+        cfg.hidden = true;
+        let stats = count(dir.path(), &cfg).expect("count");
 
         assert_eq!(stats.len(), 1);
         assert!(stats[0].path.ends_with(".just/scripts/build.rs"));
     }
 
     #[test]
-    fn include_hidden_scans_dot_files() {
+    fn hidden_scans_dot_files() {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(dir.path().join(".hidden.rs"), "fn hide() {}\n").expect("write");
 
-        let mut config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-        config.include_hidden = true;
-        let stats = count(dir.path(), &config).expect("count");
+        let mut cfg = config("version: 1\n");
+        cfg.hidden = true;
+        let stats = count(dir.path(), &cfg).expect("count");
         assert_eq!(stats.len(), 1);
     }
 
     #[test]
-    fn include_hidden_still_skips_vcs_dirs() {
+    fn hidden_still_skips_vcs_dirs() {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::create_dir_all(dir.path().join(".git/hooks")).expect("mkdir");
         std::fs::write(dir.path().join(".git/hooks/pre-commit.rs"), "fn ok() {}\n").expect("write");
         std::fs::create_dir_all(dir.path().join(".jj")).expect("mkdir");
         std::fs::write(dir.path().join(".jj/op.rs"), "fn op() {}\n").expect("write");
 
-        let mut config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-        config.include_hidden = true;
-        let stats = count(dir.path(), &config).expect("count");
+        let mut cfg = config("version: 1\n");
+        cfg.hidden = true;
+        let stats = count(dir.path(), &cfg).expect("count");
         assert!(stats.is_empty(), "VCS metadata stays out of the scan");
     }
 
     #[test]
-    fn include_hidden_respects_ignore_files() {
+    fn hidden_respects_ignore_files() {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::write(dir.path().join(".ignore"), ".direnv/\n").expect("write");
         std::fs::create_dir_all(dir.path().join(".direnv")).expect("mkdir");
         std::fs::write(dir.path().join(".direnv/gen.rs"), "fn gen() {}\n").expect("write");
 
-        let mut config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-        config.include_hidden = true;
-        let stats = count(dir.path(), &config).expect("count");
+        let mut cfg = config("version: 1\n");
+        cfg.hidden = true;
+        let stats = count(dir.path(), &cfg).expect("count");
         assert!(stats.is_empty(), "ignored dot-dirs stay skipped");
-    }
-
-    #[test]
-    fn custom_exclude_dirs() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::create_dir_all(dir.path().join("vendor")).expect("mkdir");
-        let rs_path = dir.path().join("vendor/lib.rs");
-        let mut file = std::fs::File::create(&rs_path).expect("create");
-        writeln!(file, "fn lib() {{}}").expect("write");
-
-        let mut config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-        // Default excludes "target" only, so vendor/lib.rs should be counted
-        let stats = count(dir.path(), &config).expect("count");
-        assert_eq!(stats.len(), 1);
-
-        // Add "vendor" to exclude_dirs
-        config.exclude_dirs.push("vendor".to_owned());
-        let stats = count(dir.path(), &config).expect("count");
-        assert!(stats.is_empty());
-    }
-
-    #[test]
-    fn comments_only_override_counts_an_unlisted_language() {
-        let dir = tempfile::tempdir().expect("tempdir");
-        std::fs::write(dir.path().join("hello.py"), "print('hello')\n").expect("write");
-
-        let overrides = vec![Override {
-            pattern: "*.py".into(),
-            limit: None,
-            max_bytes: None,
-            file: None,
-            comment: None,
-            comments: Some(Cap::lines(5)),
-            exclude: false,
-        }];
-        let config = make_config(&[("Rust", 500)], overrides, CountMode::Total);
-        let stats = count(dir.path(), &config).expect("count");
-
-        assert_eq!(stats.len(), 1, "the scope-only cap reaches Python");
-        assert_eq!(stats[0].language, "Python");
     }
 
     /// tokei counts a blank line inside a block comment as a comment, a
@@ -283,8 +216,7 @@ mod tests {
         let source = "/* head\n\n*/\nint x; /* note\nmore */\nint y; // tail\n";
         std::fs::write(dir.path().join("notes.c"), source).expect("write");
 
-        let config = make_config(&[("C", 500)], vec![], CountMode::Total);
-        let stats = count(dir.path(), &config).expect("count");
+        let stats = count(dir.path(), &config("version: 1\n")).expect("count");
 
         assert_eq!(stats.len(), 1);
         assert_eq!(stats[0].code, 2);

@@ -6,22 +6,24 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use super::Config;
 
 /// What a scope selects.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
-#[serde(rename_all = "kebab-case")]
-pub enum Select {
-    /// Comment nodes.
-    #[default]
-    Comment,
-}
-
-/// What a scope measures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
-pub enum Per {
-    /// Each block separately.
-    Block,
-    /// The whole file.
-    File,
+pub enum Select {
+    /// Each comment block separately.
+    CommentBlock,
+    /// Comment lines in the whole file.
+    CommentLines,
+}
+
+impl Select {
+    /// The kebab-case name written in YAML.
+    #[must_use]
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::CommentBlock => "comment-block",
+            Self::CommentLines => "comment-lines",
+        }
+    }
 }
 
 /// How many blank lines may sit between two comment nodes that still form one
@@ -103,12 +105,9 @@ impl JsonSchema for Gap {
 #[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Scope {
-    /// What to select; only `comment` is built in.
+    /// What to select; required for a custom scope.
     #[serde(default)]
     pub select: Option<Select>,
-    /// Whether the cap measures each block or the whole file.
-    #[serde(default)]
-    pub per: Option<Per>,
     /// Blank lines allowed between merged comment nodes. Block scopes only.
     #[serde(default)]
     pub gap: Option<Gap>,
@@ -122,9 +121,7 @@ pub struct Scope {
 pub struct ResolvedScope {
     /// What the scope selects.
     pub select: Select,
-    /// Whether it measures each block or the whole file.
-    pub per: Per,
-    /// Blank lines allowed between merged comment nodes, if it measures blocks.
+    /// Blank lines allowed between merged comment nodes, for block scopes.
     pub gap: Option<Gap>,
     /// Message reported when the scope breaches.
     pub message: String,
@@ -135,63 +132,77 @@ impl ResolvedScope {
     #[must_use]
     pub fn builtin(name: &str) -> Option<Self> {
         match name {
-            "comment" => Some(Self {
-                select: Select::Comment,
-                per: Per::Block,
+            "comment-block" => Some(Self {
+                select: Select::CommentBlock,
                 gap: Some(Gap::Any),
-                message: default_message(Per::Block).to_owned(),
+                message: default_message(Select::CommentBlock).to_owned(),
             }),
-            "comments" => Some(Self {
-                select: Select::Comment,
-                per: Per::File,
+            "comment-lines" => Some(Self {
+                select: Select::CommentLines,
                 gap: None,
-                message: default_message(Per::File).to_owned(),
+                message: default_message(Select::CommentLines).to_owned(),
             }),
             _ => None,
         }
     }
 
-    /// This definition with `overrides` applied: a per-file scope drops the
-    /// gap, a block scope without one defaults to `any`, and the default
-    /// message follows the effective `per`.
+    /// A custom scope from its definition; `None` without a `select`.
+    #[must_use]
+    pub fn custom(over: &Scope) -> Option<Self> {
+        let select = over.select?;
+        let gap = block_gap(select, over.gap, None);
+        let message = over
+            .message
+            .clone()
+            .unwrap_or_else(|| default_message(select).to_owned());
+        Some(Self {
+            select,
+            gap,
+            message,
+        })
+    }
+
+    /// This definition with `overrides` applied.
     #[must_use]
     pub(crate) fn customized(self, over: Option<&Scope>) -> Self {
-        let per = over.and_then(|scope| scope.per).unwrap_or(self.per);
-        let gap = match per {
-            Per::File => None,
-            Per::Block => Some(
-                over.and_then(|scope| scope.gap)
-                    .or(self.gap)
-                    .unwrap_or(Gap::Any),
-            ),
-        };
-        let message = match over.and_then(|scope| scope.message.clone()) {
-            Some(message) => message,
-            None if per == self.per => self.message,
-            None => default_message(per).to_owned(),
-        };
+        let select = over.and_then(|scope| scope.select).unwrap_or(self.select);
+        let gap = block_gap(select, over.and_then(|scope| scope.gap), self.gap);
+        let message = over
+            .and_then(|scope| scope.message.clone())
+            .unwrap_or(self.message);
         Self {
-            select: over.and_then(|scope| scope.select).unwrap_or(self.select),
-            per,
+            select,
             gap,
             message,
         }
     }
 }
 
+/// The gap for `select`: a per-file scope never carries one.
+fn block_gap(select: Select, over: Option<Gap>, base: Option<Gap>) -> Option<Gap> {
+    match select {
+        Select::CommentBlock => Some(over.or(base).unwrap_or(Gap::Any)),
+        Select::CommentLines => None,
+    }
+}
+
 /// The message a scope reports when the config sets none.
-fn default_message(per: Per) -> &'static str {
-    match per {
-        Per::Block => "comment block is too long",
-        Per::File => "too many comment lines",
+fn default_message(select: Select) -> &'static str {
+    match select {
+        Select::CommentBlock => "comment block is too long",
+        Select::CommentLines => "too many comment lines",
     }
 }
 
 impl Config {
-    /// The effective definition of `name`: a built-in scope, customized by
-    /// `scopes` when it names one. `None` for a scope that does not exist.
+    /// The effective definition of `name`: a built-in scope, or a custom one
+    /// from `scopes`, with the entry's overrides applied.
     #[must_use]
     pub fn scope(&self, name: &str) -> Option<ResolvedScope> {
-        ResolvedScope::builtin(name).map(|base| base.customized(self.scopes.get(name)))
+        let over = self.scopes.get(name);
+        if let Some(base) = ResolvedScope::builtin(name) {
+            return Some(base.customized(over));
+        }
+        over.and_then(ResolvedScope::custom)
     }
 }

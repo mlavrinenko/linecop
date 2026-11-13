@@ -5,23 +5,28 @@ use anyhow::{Context, Result, bail};
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
-use tokei::LanguageType;
 
 mod cap;
+mod group;
+mod restriction;
+mod rule;
 mod scope;
 #[cfg(test)]
 mod tests;
 
-pub use cap::{Cap, ScopeCaps};
-pub use scope::{Gap, Per, ResolvedScope, Scope, Select};
+pub use cap::{Cap, CapSet, CapValue};
+pub use group::{Group, Selector};
+pub use restriction::Restriction;
+pub use rule::{Apply, Rule};
+pub use scope::{Gap, ResolvedScope, Scope, Select};
 
-/// The default line limit applied to all languages when no config file is found.
+/// The default line limit applied to all files when no config file is found.
 pub const DEFAULT_LIMIT: u64 = 500;
 
-/// What lines to count when checking limits.
+/// What lines to count when checking caps.
 #[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
 #[serde(rename_all = "kebab-case")]
-pub enum CountMode {
+pub enum Count {
     /// Count all lines (code + comments + blanks).
     #[default]
     Total,
@@ -31,112 +36,69 @@ pub enum CountMode {
     CodeComments,
 }
 
-/// A per-path override rule.
-#[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
-#[serde(deny_unknown_fields)]
-pub struct Override {
-    /// A `.gitignore` line relative to `root`; `!` negation is unsupported.
-    pub pattern: String,
-    /// Custom line limit; alias for `file.lines` (set one).
-    #[serde(default)]
-    pub limit: Option<u64>,
-    /// Byte cap; alias for `file.bytes` (set one).
-    #[serde(default)]
-    pub max_bytes: Option<u64>,
-    /// Cap on the whole file; unset fields keep the language's cap.
-    #[serde(default)]
-    pub file: Option<Cap>,
-    /// Cap on one comment block.
-    #[serde(default)]
-    pub comment: Option<Cap>,
-    /// Cap on comment lines in the whole file. Lines only in v1.
-    #[serde(default)]
-    pub comments: Option<Cap>,
-    /// If true, matched files are excluded from checking.
-    #[serde(default)]
-    pub exclude: bool,
-}
-
-impl Override {
-    /// The `file` cap with the scalar aliases folded in.
-    #[must_use]
-    pub fn file_cap(&self) -> Cap {
-        let aliases = Cap::new(self.limit, self.max_bytes);
-        self.file.unwrap_or_default().overlay(aliases)
-    }
-
-    /// Whether the override caps any scope, excluding `exclude` alone.
-    #[must_use]
-    pub fn has_any_cap(&self) -> bool {
-        !self.file_cap().is_empty()
-            || self.comment.is_some_and(|cap| !cap.is_empty())
-            || self.comments.is_some_and(|cap| !cap.is_empty())
-    }
-}
-
-fn default_exclude_dirs() -> Vec<String> {
-    vec!["target".to_owned()]
-}
-
 /// Top-level configuration for linecop.
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
-    /// The directory this config describes, relative to the config file (default: its own).
-    #[serde(default)]
-    pub root: Option<PathBuf>,
+    /// The config format version; must be `1`.
+    pub version: u8,
     /// What to count: "total" (default), "code", "code-comments".
     #[serde(default)]
-    pub count_mode: CountMode,
-    /// Per-language caps: a scalar is `file` lines, a map names each scope.
-    #[schemars(schema_with = "crate::schema::language_limits_schema")]
-    pub limits: BTreeMap<String, ScopeCaps>,
-    /// Scope overrides; the built-in `comment` and `comments` scopes need no entry.
+    pub count: Count,
+    /// The cap set every file starts from; omitted keeps `{file: 500}`,
+    /// `false` starts empty and a map replaces it.
+    #[serde(default = "default_base")]
+    pub default: CapSet,
+    /// Named partial cap sets a rule may apply.
+    #[serde(default)]
+    pub restrictions: BTreeMap<String, Restriction>,
+    /// Named lists of file selectors a `where` expression may use.
+    #[serde(default)]
+    pub groups: BTreeMap<String, Group>,
+    /// Ordered rules; every match overlays its restrictions.
+    #[serde(default)]
+    pub rules: Vec<Rule>,
+    /// Measure definitions; the built-ins are `comment-block` and `comment-lines`.
     #[serde(default)]
     pub scopes: BTreeMap<String, Scope>,
-    /// Per-path overrides applied in order.
+    /// The directory this config describes, relative to the config file.
     #[serde(default)]
-    pub overrides: Vec<Override>,
-    /// Directory names to exclude from scanning (default: ["target"]).
-    #[serde(default = "default_exclude_dirs")]
-    pub exclude_dirs: Vec<String>,
+    pub root: Option<PathBuf>,
     /// Scan dot-prefixed paths (default: false); VCS metadata stays excluded.
     #[serde(default)]
-    pub include_hidden: bool,
-    /// Fallback line limit for languages not listed in `limits`.
-    #[serde(default)]
-    #[schemars(skip)]
-    pub default_limit: Option<u64>,
-    /// The resolved `root`; `None` matches override patterns as scanned.
+    pub hidden: bool,
+    /// The resolved `root`; `None` matches group paths as scanned.
     #[serde(skip)]
     #[schemars(skip)]
     pub base_dir: Option<PathBuf>,
 }
 
+fn default_base() -> CapSet {
+    CapSet::builtin()
+}
+
 impl Config {
-    /// Creates the default config: no per-language limits, a 500-line default.
+    /// Creates the default config: `{file: 500}` and no rules.
     #[must_use]
     pub fn fallback() -> Self {
         Self {
-            root: None,
-            count_mode: CountMode::default(),
-            limits: BTreeMap::new(),
+            version: 1,
+            count: Count::default(),
+            default: CapSet::builtin(),
+            restrictions: BTreeMap::new(),
+            groups: BTreeMap::new(),
+            rules: Vec::new(),
             scopes: BTreeMap::new(),
-            overrides: Vec::new(),
-            exclude_dirs: default_exclude_dirs(),
-            include_hidden: false,
-            default_limit: Some(DEFAULT_LIMIT),
+            root: None,
+            hidden: false,
             base_dir: None,
         }
     }
 
-    /// The file cap a language starts from; `default_limit` only when unlisted.
+    /// The cap set every file starts from before any rule applies.
     #[must_use]
-    pub fn base_file_cap(&self, language: &str) -> Cap {
-        match self.limits.get(language) {
-            Some(caps) => caps.file.unwrap_or_default(),
-            None => Cap::new(self.default_limit, None),
-        }
+    pub fn base_caps(&self) -> &CapSet {
+        &self.default
     }
 }
 
@@ -150,7 +112,6 @@ pub fn load(path: &Path) -> Result<Config> {
     let mut config: Config = serde_yml::from_str(&contents)
         .with_context(|| format!("failed to parse config file: {}", path.display()))?;
     validate(&config)?;
-    config.limits = canonical_limits(&config.limits)?;
     let canonical = path
         .canonicalize()
         .with_context(|| format!("failed to resolve config file: {}", path.display()))?;
@@ -168,157 +129,67 @@ pub fn load(path: &Path) -> Result<Config> {
     Ok(config)
 }
 
-/// Validates the language names, scope caps and override rules.
+/// Validates the version, scopes, cap sets, groups and rules.
 ///
 /// # Errors
-/// Fails for any invalid language, scope, cap, alias or override rule.
+/// Fails for any invalid version, scope, cap-set key or cap, group, or rule.
 pub fn validate(config: &Config) -> Result<()> {
-    validate_limits(config)?;
-    validate_scopes(config)?;
-    validate_overrides(config)
-}
-
-fn validate_limits(config: &Config) -> Result<()> {
-    for (key, caps) in &config.limits {
-        let Ok(language) = key.parse::<LanguageType>() else {
-            bail!("unknown language in limits: {key:?}");
-        };
-        let location = format!("limits.{key}");
-        validate_caps(config, caps, &location)?;
-        let entries = [
-            ("file", &caps.file),
-            ("comment", &caps.comment),
-            ("comments", &caps.comments),
-        ];
-        for (scope, cap) in entries {
-            if cap.is_none() || !language.is_literate() {
-                continue;
-            }
-            if scope_per(config, scope) == Some(Per::File) {
-                bail!(
-                    "{location}: `{scope}` measures comment lines per file, \
-                     which is not supported for the literate language {key:?}; \
-                     tokei counts its prose as comments"
-                );
-            }
-        }
-        if caps.comment.is_some() {
-            crate::comment::require(language.name(), &format!("{location}.comment"))?;
-        }
+    if config.version != 1 {
+        bail!(
+            "unsupported config version {}; this linecop reads version 1",
+            config.version
+        );
     }
-    Ok(())
+    validate_scopes(config)?;
+    restriction::validate_cap_set(config, &config.default, "default")?;
+    restriction::validate_restrictions(config)?;
+    group::validate(&config.groups)?;
+    rule::validate(&config.rules)
 }
 
 fn validate_scopes(config: &Config) -> Result<()> {
     for (name, over) in &config.scopes {
-        let Some(scope) = config.scope(name) else {
-            bail!(
-                "unknown scope in `scopes`: {name:?}; the built-ins are \
-                 `comment` and `comments`"
-            );
+        if name.trim().is_empty() {
+            bail!("scope name is empty");
+        }
+        if name == "file" {
+            bail!("`file` measures the whole file and cannot be redefined as a scope");
+        }
+        let select = match ResolvedScope::builtin(name) {
+            Some(base) => match over.select {
+                Some(select) if select != base.select => bail!(
+                    "scope {name:?} is built in to select {}, so it cannot select {}",
+                    base.select.as_str(),
+                    select.as_str()
+                ),
+                Some(select) => select,
+                None => base.select,
+            },
+            None => match over.select {
+                Some(select) => select,
+                None => bail!(
+                    "custom scope {name:?} needs `select: comment-block` or \
+                     `select: comment-lines`"
+                ),
+            },
         };
-        if scope.per == Per::File && over.gap.is_some() {
+        if over.gap.is_some() && select != Select::CommentBlock {
             bail!(
-                "scope {name:?}: `gap` applies only to block scopes, but it \
-                 measures per file"
+                "scope {name:?}: `gap` applies only to comment blocks, but \
+                 it selects {}",
+                select.as_str()
             );
         }
     }
     Ok(())
 }
 
-fn validate_overrides(config: &Config) -> Result<()> {
-    for (idx, ovr) in config.overrides.iter().enumerate() {
-        let location = format!("override #{} (pattern {:?})", idx + 1, ovr.pattern);
-        if ovr.limit.is_some() && ovr.file.and_then(|cap| cap.lines).is_some() {
-            bail!("{location}: `limit` is an alias for `file.lines`, so set only one");
-        }
-        if ovr.max_bytes.is_some() && ovr.file.and_then(|cap| cap.bytes).is_some() {
-            bail!("{location}: `max_bytes` is an alias for `file.bytes`, so set only one");
-        }
-        let caps = [
-            ("file", &ovr.file),
-            ("comment", &ovr.comment),
-            ("comments", &ovr.comments),
-        ];
-        for (scope, cap) in caps {
-            if let Some(cap) = cap {
-                validate_cap(config, scope, *cap, &location)?;
-            }
-        }
-        if !ovr.has_any_cap() && !ovr.exclude {
-            bail!("{location} must set a cap or `exclude: true`");
-        }
-        compile_pattern(&ovr.pattern).with_context(|| format!("invalid pattern in {location}"))?;
-    }
-    Ok(())
-}
-
-fn validate_caps(config: &Config, caps: &ScopeCaps, location: &str) -> Result<()> {
-    if caps.is_empty() {
-        bail!("{location} sets no scope cap; use `file`, `comment` or `comments`");
-    }
-    let caps = [
-        ("file", &caps.file),
-        ("comment", &caps.comment),
-        ("comments", &caps.comments),
-    ];
-    for (scope, cap) in caps {
-        if let Some(cap) = cap {
-            validate_cap(config, scope, *cap, location)?;
-        }
-    }
-    Ok(())
-}
-
-fn scope_per(config: &Config, scope: &str) -> Option<Per> {
-    match scope {
-        "file" => None,
-        name => config.scope(name).map(|resolved| resolved.per),
-    }
-}
-
-fn validate_cap(config: &Config, scope: &str, cap: Cap, location: &str) -> Result<()> {
-    if cap.is_empty() {
-        bail!("{location}: `{scope}` sets neither `lines` nor `bytes`");
-    }
-    if cap.bytes.is_some() && scope_per(config, scope) == Some(Per::File) {
-        bail!(
-            "{location}: `{scope}` measures per file and takes lines only in \
-             v1, so `bytes` is not supported"
-        );
-    }
-    Ok(())
-}
-
-/// Rekeys `limits` by tokei's display name, so any spelling of a language
-/// caps the files tokei reports.
-/// # Errors
-/// Fails for an unknown language, or two keys naming one language.
-pub fn canonical_limits(
-    limits: &BTreeMap<String, ScopeCaps>,
-) -> Result<BTreeMap<String, ScopeCaps>> {
-    let mut canonical = BTreeMap::new();
-    for (key, caps) in limits {
-        let Ok(language) = key.parse::<LanguageType>() else {
-            bail!("unknown language in limits: {key:?}");
-        };
-        if canonical
-            .insert(language.name().to_owned(), caps.clone())
-            .is_some()
-        {
-            bail!("limits name {} twice, once as {key:?}", language.name());
-        }
-    }
-    Ok(canonical)
-}
-
-/// Compiles an override pattern as one `.gitignore` line, matched from `root`.
+/// Compiles a group path as one `.gitignore` line, matched from `root`.
 /// # Errors
 /// Fails on a pattern gitignore rejects, a `!` negation, or a line that is no pattern.
 pub fn compile_pattern(pattern: &str) -> Result<Gitignore> {
     if pattern.starts_with('!') {
-        bail!("`!` negation is not supported; the first matching override wins");
+        bail!("`!` negation is not supported; groups select positive paths");
     }
     let line = pattern
         .strip_prefix("./")

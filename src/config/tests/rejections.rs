@@ -1,110 +1,197 @@
 use super::{error, load_yaml};
 
 const REJECTED: &[(&str, &str, &str)] = &[
+    ("missing version", "", "version"),
+    ("unsupported version", "version: 2\n", "version"),
     (
-        "unknown scope in limits",
-        "limits:\n  Rust:\n    files: 2\n",
+        "old limits key",
+        "version: 1\nlimits: {}\n",
         "unknown field",
     ),
     (
-        "unknown scope in an override",
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n    blocks: 2\n",
+        "old overrides key",
+        "version: 1\noverrides: []\n",
         "unknown field",
     ),
     (
-        "unknown select",
-        "limits:\n  Rust: 500\nscopes:\n  comment:\n    select: prose\n",
-        "unknown variant",
+        "old exclude_dirs key",
+        "version: 1\nexclude_dirs: []\n",
+        "unknown field",
     ),
     (
-        "unknown scope definition",
-        "limits:\n  Rust: 500\nscopes:\n  todo:\n    message: keep it short\n",
+        "old include_hidden key",
+        "version: 1\ninclude_hidden: true\n",
+        "unknown field",
+    ),
+    (
+        "old count_mode key",
+        "version: 1\ncount_mode: total\n",
+        "unknown field",
+    ),
+    (
+        "old default_limit key",
+        "version: 1\ndefault_limit: 500\n",
+        "unknown field",
+    ),
+    (
+        "old max_bytes alias",
+        "version: 1\ndefault:\n  file:\n    max_bytes: 10\n",
+        "unknown field",
+    ),
+    (
+        "old limit alias",
+        "version: 1\ndefault:\n  file:\n    limit: 10\n",
+        "unknown field",
+    ),
+    (
+        "true is not a cap",
+        "version: 1\ndefault:\n  file: true\n",
+        "true",
+    ),
+    (
+        "empty cap",
+        "version: 1\ndefault:\n  file: {}\n",
+        "neither `lines` nor `bytes`",
+    ),
+    (
+        "message-only cap",
+        "version: 1\ndefault:\n  file:\n    message: split\n",
+        "neither `lines` nor `bytes`",
+    ),
+    (
+        "unknown scope in default",
+        "version: 1\ndefault:\n  todo: 3\n",
         "unknown scope",
     ),
     (
-        "gap on a per-file scope",
-        "limits:\n  Rust: 500\nscopes:\n  comments:\n    gap: 2\n",
-        "gap",
+        "unknown scope in a restriction",
+        "version: 1\nrestrictions:\n  x:\n    todo: 3\n",
+        "unknown scope",
     ),
     (
-        "gap on a comment scope moved to the file",
-        "limits:\n  Rust: 500\nscopes:\n  comment:\n    per: file\n    gap: 2\n",
-        "gap",
-    ),
-    (
-        "empty file cap",
-        "limits:\n  Rust:\n    file: {}\n",
-        "neither `lines` nor `bytes`",
-    ),
-    (
-        "empty comment cap",
-        "limits:\n  Rust:\n    comment: {}\n",
-        "neither `lines` nor `bytes`",
-    ),
-    (
-        "empty comments cap",
-        "limits:\n  Rust:\n    comments: {}\n",
-        "neither `lines` nor `bytes`",
-    ),
-    (
-        "empty limits entry",
-        "limits:\n  Rust: {}\n",
-        "sets no scope cap",
-    ),
-    (
-        "empty override file cap",
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n    file: {}\n",
-        "neither `lines` nor `bytes`",
-    ),
-    (
-        "byte cap on comments in limits",
-        "limits:\n  Rust:\n    comments:\n      lines: 2\n      bytes: 3\n",
+        "byte cap on comment-lines",
+        "version: 1\ndefault:\n  comment-lines:\n    bytes: 10\n",
         "lines only",
     ),
     (
-        "byte cap on comments in an override",
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n    comments:\n      bytes: 3\n",
+        "byte cap on comment-lines in a restriction",
+        "version: 1\nrestrictions:\n  x:\n    comment-lines:\n      bytes: 10\n",
         "lines only",
     ),
     (
-        "override with no cap",
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n",
-        "must set a cap",
+        "restriction whole false",
+        "version: 1\nrestrictions:\n  none: false\n",
+        "sets no cap",
     ),
     (
-        "comments on a literate language",
-        "limits:\n  Markdown:\n    comments: 30\n",
-        "literate",
+        "restriction empty map",
+        "version: 1\nrestrictions:\n  none: {}\n",
+        "sets no cap",
     ),
     (
-        "comments on MDX",
-        "limits:\n  MDX:\n    comments: 30\n",
-        "literate",
+        "restriction named ignore",
+        "version: 1\nrestrictions:\n  ignore:\n    file: 1\n",
+        "restriction name",
     ),
     (
-        "comments on Plain Text",
-        "limits:\n  Plain Text:\n    comments: 30\n",
-        "literate",
+        "blank restriction name",
+        "version: 1\nrestrictions:\n  \"  \":\n    file: 1\n",
+        "empty",
     ),
     (
-        "limit with file.lines",
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n    limit: 1\n    file:\n      lines: 2\n",
-        "alias",
+        "group with no selectors",
+        "version: 1\ngroups:\n  g: []\n",
+        "selects nothing",
     ),
     (
-        "limit with a scalar file",
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n    limit: 1\n    file: 500\n",
-        "alias",
+        "empty selector",
+        "version: 1\ngroups:\n  g:\n    - {}\n",
+        "needs `path` or `language`",
     ),
     (
-        "max_bytes with file.bytes",
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n    max_bytes: 1\n    file:\n      bytes: 2\n",
-        "alias",
+        "empty language",
+        "version: 1\ngroups:\n  g:\n    - language: \"  \"\n",
+        "`language` is empty",
     ),
     (
-        "byte cap on a per-file comment scope in an override",
-        "limits:\n  Rust: 500\nscopes:\n  comment:\n    per: file\noverrides:\n  - pattern: \"*.rs\"\n    comment:\n      bytes: 3\n",
-        "lines only",
+        "negated path",
+        "version: 1\ngroups:\n  g:\n    - path: \"!src/*.rs\"\n",
+        "negation",
+    ),
+    (
+        "comment path",
+        "version: 1\ngroups:\n  g:\n    - path: \"# nope\"\n",
+        "matches nothing",
+    ),
+    (
+        "empty path",
+        "version: 1\ngroups:\n  g:\n    - path: \"\"\n",
+        "matches nothing",
+    ),
+    (
+        "group name with a hyphen",
+        "version: 1\ngroups:\n  gen-erated:\n    - path: \"src/*.rs\"\n",
+        "must match",
+    ),
+    (
+        "reserved group name",
+        "version: 1\ngroups:\n  languages:\n    - path: \"src/*.rs\"\n",
+        "reserved",
+    ),
+    (
+        "empty where",
+        "version: 1\nrules:\n  - where: \"  \"\n    apply: ignore\n",
+        "`where` is empty",
+    ),
+    (
+        "empty apply array",
+        "version: 1\nrules:\n  - where: x\n    apply: []\n",
+        "empty array",
+    ),
+    (
+        "ignore in an apply array",
+        "version: 1\nrules:\n  - where: x\n    apply: [ignore]\n",
+        "`ignore`",
+    ),
+    (
+        "duplicate apply names",
+        "version: 1\nrules:\n  - where: x\n    apply: [a, a]\n",
+        "twice",
+    ),
+    (
+        "custom scope without select",
+        "version: 1\nscopes:\n  todo:\n    message: x\n",
+        "select",
+    ),
+    (
+        "scope per is gone",
+        "version: 1\nscopes:\n  comment-block:\n    per: file\n",
+        "unknown field",
+    ),
+    (
+        "scope contains is not here yet",
+        "version: 1\nscopes:\n  todo:\n    select: comment-block\n    contains: TODO\n",
+        "unknown field",
+    ),
+    (
+        "built-in scope cannot change its select",
+        "version: 1\nscopes:\n  comment-block:\n    select: comment-lines\n",
+        "cannot select",
+    ),
+    (
+        "gap on comment-lines",
+        "version: 1\nscopes:\n  comment-lines:\n    gap: 2\n",
+        "`gap`",
+    ),
+    (
+        "gap on a custom comment-lines scope",
+        "version: 1\nscopes:\n  todo:\n    select: comment-lines\n    gap: 2\n",
+        "`gap`",
+    ),
+    (
+        "file as a scope",
+        "version: 1\nscopes:\n  file:\n    select: comment-block\n",
+        "`file`",
     ),
 ];
 
@@ -119,12 +206,17 @@ fn every_rejected_config_names_its_problem() {
 #[test]
 fn legal_cap_combinations_load() {
     let cases = [
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n    limit: 1\n    file:\n      bytes: 2\n",
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.rs\"\n    max_bytes: 1\n    file:\n      lines: 2\n",
-        "limits:\n  Rust:\n    comment:\n      bytes: 100\n",
-        "limits:\n  Rust: 500\nscopes:\n  comments:\n    per: block\noverrides:\n  - pattern: \"*.rs\"\n    comments:\n      bytes: 3\n",
+        "version: 1\n",
+        "version: 1\ndefault: 500\n",
+        "version: 1\ndefault: false\n",
+        "version: 1\ndefault:\n  file: false\n  comment-block:\n    lines: 2\n    bytes: 200\n",
+        "version: 1\ndefault:\n  comment-lines: 40\n",
+        "version: 1\nrestrictions:\n  x: 100\n",
+        "version: 1\nrules:\n  - where: x\n    apply: ignore\n",
+        "version: 1\nrestrictions:\n  one: {file: 1}\n  two: {file: 2}\nrules:\n  - where: x\n    apply: [one, two]\n",
+        "version: 1\nscopes:\n  todo:\n    select: comment-lines\n    message: x\n",
     ];
     for yaml in cases {
-        load_yaml(yaml).expect("legal cap combination loads");
+        load_yaml(yaml).expect("legal config loads");
     }
 }
