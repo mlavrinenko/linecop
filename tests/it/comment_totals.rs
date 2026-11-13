@@ -200,6 +200,29 @@ fn json_keeps_file_fields_and_adds_scopes() {
     assert_eq!(scope["message"], "too many comment lines");
 }
 
+/// A scope-only cap leaves the file gauge unset, so its JSON object carries
+/// no file `lines`/`limit`/`baseline-limit`; the breach lives in `scopes`.
+#[test]
+fn json_scope_only_violation_has_no_file_fields() {
+    let output = run_args(
+        "limits:\n  Rust:\n    comments: 2\n",
+        &[("main.rs", THREE_COMMENTS)],
+        &["--format", "json"],
+    )
+    .code(1);
+    let parsed: serde_json::Value =
+        serde_json::from_slice(&output.get_output().stdout).expect("valid json");
+    let file = &parsed[0];
+    assert!(file.get("lines").is_none(), "{file}");
+    assert!(file.get("limit").is_none(), "{file}");
+    assert!(file.get("baseline-limit").is_none(), "{file}");
+    assert!(file.get("bytes").is_none(), "{file}");
+    let scope = &file["scopes"][0];
+    assert_eq!(scope["scope"], "comments");
+    assert_eq!(scope["count"], 3);
+    assert_eq!(scope["limit"], 2);
+}
+
 #[test]
 fn a_custom_scope_message_is_reported() {
     let output = run(

@@ -92,7 +92,8 @@ pub struct Violation {
     pub lines: Option<Gauge>,
     /// Byte count against `max_bytes`; `None` when no override sets one.
     pub bytes: Option<Gauge>,
-    /// Per-scope gauges; empty when no scope cap applies to the file.
+    /// Per-scope gauges, breaching scopes only; empty when no scope cap
+    /// applies to the file or none breaches.
     pub scopes: Vec<ScopeGauge>,
 }
 

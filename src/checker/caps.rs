@@ -82,7 +82,10 @@ pub(super) fn effective_caps(
             Some(Caps {
                 lines: file.lines,
                 bytes: file.bytes,
-                comment: ovr.comment.or(language_comment),
+                comment: match ovr.comment {
+                    Some(cap) => Some(cap.overlay(language_comment.unwrap_or_default())),
+                    None => language_comment,
+                },
                 comments: ovr.comments.or(language_comments),
             })
         }

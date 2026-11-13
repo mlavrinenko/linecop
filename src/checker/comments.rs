@@ -10,6 +10,9 @@ use super::{Gauge, ScopeGauge};
 
 /// Gauges the `comments` scope from tokei's comment-line count.
 ///
+/// Only a breaching gauge is returned, as for a block: the report lists each
+/// breaching scope rather than every capped one.
+///
 /// A `comments` cap that resolves to a block scope is rejected: the block
 /// scopes have their own extractor, so silently ignoring it would let the
 /// config claim a cap the checker never applies.
@@ -55,12 +58,16 @@ pub(super) fn comment_gauges(
             file.language,
         );
     };
+    let gauge = Gauge::new(file.comments, limit, baseline);
+    if !gauge.breached {
+        return Ok(Vec::new());
+    }
     Ok(vec![ScopeGauge {
         scope: "comments".to_owned(),
         message: scope.message,
         start: None,
         end: None,
-        lines: Some(Gauge::new(file.comments, limit, baseline)),
+        lines: Some(gauge),
         bytes: None,
     }])
 }

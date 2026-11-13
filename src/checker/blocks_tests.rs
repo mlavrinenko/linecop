@@ -298,6 +298,23 @@ fn an_override_comment_cap_wins_over_the_language_cap() {
 }
 
 #[test]
+fn an_override_comment_cap_keeps_the_language_byte_cap() {
+    let file = make_file("gen.rs", "Rust", 10, 0, 0);
+    let config = with_comment(
+        make_config(
+            &[],
+            vec![comment_override("gen.rs", Cap::lines(5))],
+            CountMode::Total,
+        ),
+        "Rust",
+        Cap::new(Some(10), Some(100)),
+    );
+    let caps =
+        effective_caps(&file, &config, &CompiledOverride::compile_all(&config)).expect("caps");
+    assert_eq!(caps.comment, Some(Cap::new(Some(5), Some(100))));
+}
+
+#[test]
 fn a_file_wide_comment_scope_aggregates_the_blocks() {
     let dir = tempfile::tempdir().expect("tempdir");
     let file = file_with_source(

@@ -360,6 +360,38 @@ fn json_keeps_a_per_file_comment_scope_range_out() {
     assert_eq!(scope["message"], "too many comment lines");
 }
 
+/// A file under its `comments` cap but over its `comment` block cap reports
+/// only the block: `scopes` lists each breaching scope, nothing else.
+#[test]
+fn json_lists_only_the_breaching_scope() {
+    let output = run_args(
+        "limits:\n  Rust:\n    comments: 100\n    comment: 2\n",
+        &[("main.rs", FOUR_LINE_BLOCK)],
+        &["--format", "json"],
+    )
+    .code(1);
+    let parsed: serde_json::Value =
+        serde_json::from_slice(&output.get_output().stdout).expect("valid json");
+    let scopes = parsed[0]["scopes"].as_array().expect("scopes array");
+    assert_eq!(scopes.len(), 1, "only the block breaches: {parsed}");
+    assert_eq!(scopes[0]["scope"], "comment");
+}
+
+/// An override's `comment` cap replaces only the fields it sets, as `file`
+/// does: the language's byte cap stays in force.
+#[test]
+fn an_override_comment_lines_cap_keeps_the_language_bytes() {
+    let long = format!("// {}\nfn main() {{}}\n", "x".repeat(120));
+    let output = run(
+        "limits:\n  Rust:\n    comment:\n      lines: 10\n      bytes: 100\noverrides:\n  - pattern: \"main.rs\"\n    comment:\n      lines: 5\n",
+        &[("main.rs", long.as_str())],
+    )
+    .code(1);
+    let out = stdout(&output);
+    assert!(out.contains("main.rs:1-1"), "{out}");
+    assert!(out.contains("comment 123 bytes (max_bytes: 100"), "{out}");
+}
+
 #[test]
 fn block_and_total_scopes_summarize_separately() {
     let output = run(
