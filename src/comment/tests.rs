@@ -330,7 +330,7 @@ fn extract_reads_a_file() {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("hello.rs");
     std::fs::write(&path, "// one\nfn main() {}\n").expect("write");
-    let found = extract(&path, "Rust", Gap::Any).expect("extract");
+    let found = extract(&path, "Rust", "comment-block", Gap::Any).expect("extract");
     assert_eq!(found, vec![expect_block(1, 1, 1, byte_len("// one"))]);
 }
 
@@ -339,6 +339,6 @@ fn invalid_utf8_names_the_file() {
     let dir = tempfile::tempdir().expect("tempdir");
     let path = dir.path().join("bad.rs");
     std::fs::write(&path, [0xFF, 0xFE]).expect("write");
-    let err = extract(Path::new(&path), "Rust", Gap::Any).expect_err("not UTF-8");
+    let err = extract(Path::new(&path), "Rust", "comment-block", Gap::Any).expect_err("not UTF-8");
     assert!(err.to_string().contains("bad.rs"), "{err}");
 }

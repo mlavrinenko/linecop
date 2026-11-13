@@ -74,14 +74,14 @@ pub fn run(path: Option<&Path>, opts: &RunOptions<'_>) -> Result<bool> {
     };
     let files = counter::count(&scan, &cfg)?;
     let resolver = config::Resolver::new(&cfg)?;
-    let violations = checker::check(&files, &resolver, opts.baseline)?;
+    let report = checker::check(&files, &resolver, opts.baseline)?;
 
     if !opts.quiet {
         let mut stdout = anstream::stdout().lock();
-        report::print(&mut stdout, &violations, opts.format)?;
+        report::print(&mut stdout, &report, opts.format)?;
     }
 
-    Ok(!violations.is_empty())
+    Ok(report.has_breaches())
 }
 
 /// `target` as a path from `base`, both canonical, so a scan of the config's

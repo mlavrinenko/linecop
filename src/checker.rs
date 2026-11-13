@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 
-use crate::config::{Count, Resolution, Resolver};
+use crate::config::{Cap, Count, EffectiveCaps, Resolution, Resolver, Select};
 use crate::counter::FileStats;
 
 mod comment_blocks;
@@ -49,7 +49,7 @@ impl Gauge {
 /// last line and either or both of a line and a byte measurement.
 #[derive(Debug, Clone)]
 pub struct ScopeGauge {
-    /// The scope's name, e.g. `comment-block`.
+    /// The measure's name, e.g. `comment-block` or a custom scope.
     pub scope: String,
     /// The message reported when the scope breaches.
     pub message: String,
@@ -65,7 +65,8 @@ pub struct ScopeGauge {
 
 impl ScopeGauge {
     /// Whether either measured count reaches its reporting threshold.
-    fn breached(&self) -> bool {
+    #[must_use]
+    pub fn breached(&self) -> bool {
         self.lines
             .iter()
             .chain(&self.bytes)
@@ -73,20 +74,48 @@ impl ScopeGauge {
     }
 }
 
-/// A file that breaches its line limit, its byte cap, or a scope cap.
+/// Every gauge measured for one capped file.
 #[derive(Debug, Clone)]
-pub struct Violation {
-    /// Path to the offending file.
+pub struct FileReport {
+    /// Path to the checked file.
     pub path: PathBuf,
     /// Language of the file.
     pub language: String,
-    /// Line count against the line limit; `None` when no line limit applies.
+    /// The file cap's effective message; `None` when it sets none.
+    pub message: Option<String>,
+    /// Line count against the file line cap; `None` when it sets none.
     pub lines: Option<Gauge>,
-    /// Byte count against the byte cap; `None` when no byte cap applies.
+    /// Byte count against the file byte cap; `None` when it sets none.
     pub bytes: Option<Gauge>,
-    /// Per-scope gauges, breaching scopes only; empty when no scope cap
-    /// applies to the file or none breaches.
+    /// Every scope gauge, near and ok included.
     pub scopes: Vec<ScopeGauge>,
+}
+
+impl FileReport {
+    /// Whether any gauge on the file reaches its reporting threshold.
+    #[must_use]
+    pub fn has_breaches(&self) -> bool {
+        self.lines
+            .iter()
+            .chain(&self.bytes)
+            .any(|gauge| gauge.breached)
+            || self.scopes.iter().any(ScopeGauge::breached)
+    }
+}
+
+/// Every capped file the check measured, with every gauge.
+#[derive(Debug, Clone, Default)]
+pub struct CheckReport {
+    /// One entry per file that has at least one effective gauge.
+    pub files: Vec<FileReport>,
+}
+
+impl CheckReport {
+    /// Whether any gauge reaches its reporting threshold.
+    #[must_use]
+    pub fn has_breaches(&self) -> bool {
+        self.files.iter().any(FileReport::has_breaches)
+    }
 }
 
 /// Selects the line count based on the configured count mode.
@@ -101,33 +130,64 @@ fn select_count(file: &FileStats, count: Count) -> u64 {
 /// Checks all files against their resolved caps, with `baseline` scaling every cap.
 /// # Errors
 /// Fails when a cap reaches a language its scope cannot measure.
-pub fn check(files: &[FileStats], resolver: &Resolver<'_>, baseline: u8) -> Result<Vec<Violation>> {
+pub fn check(files: &[FileStats], resolver: &Resolver<'_>, baseline: u8) -> Result<CheckReport> {
     let count = resolver.count();
-    let mut violations = Vec::new();
+    let mut reports = Vec::new();
     for file in files {
         let Resolution::Capped(caps) = resolver.resolve(&file.path, &file.language) else {
             continue;
         };
-        let file_cap = caps.cap("file");
+        let file_entry = caps.get("file");
+        let file_cap = file_entry.and_then(|entry| entry.cap());
+        let message = file_entry
+            .and_then(|entry| entry.message())
+            .map(str::to_owned);
         let lines = file_cap
             .and_then(|cap| cap.lines)
             .map(|limit| Gauge::new(select_count(file, count), limit, baseline));
         let bytes = file_cap
             .and_then(|cap| cap.bytes)
             .map(|limit| Gauge::new(file.bytes, limit, baseline));
-        let mut scopes = comment_gauges(file, &caps, baseline)?;
-        scopes.extend(block_gauges(file, &caps, baseline)?);
-        if lines.iter().chain(&bytes).any(|gauge| gauge.breached)
-            || scopes.iter().any(ScopeGauge::breached)
-        {
-            violations.push(Violation {
-                path: file.path.clone(),
-                language: file.language.clone(),
-                lines,
-                bytes,
-                scopes,
-            });
+        let scopes = scope_gauges(file, &caps, baseline)?;
+        if !has_cap(&caps) {
+            continue;
+        }
+        reports.push(FileReport {
+            path: file.path.clone(),
+            language: file.language.clone(),
+            message,
+            lines,
+            bytes,
+            scopes,
+        });
+    }
+    Ok(CheckReport { files: reports })
+}
+
+/// Whether any measure leaves a cap in force.
+fn has_cap(caps: &EffectiveCaps) -> bool {
+    caps.iter()
+        .any(|(_, entry)| entry.cap().is_some_and(|cap| !cap.is_empty()))
+}
+
+/// Measures every effective non-file cap by its resolved scope.
+fn scope_gauges(file: &FileStats, caps: &EffectiveCaps, baseline: u8) -> Result<Vec<ScopeGauge>> {
+    let mut gauges = Vec::new();
+    for (name, effective) in caps.iter() {
+        let Some(scope) = effective.scope.as_ref() else {
+            continue;
+        };
+        if effective.cap().is_none_or(Cap::is_empty) {
+            continue;
+        }
+        match scope.select {
+            Select::CommentBlock => {
+                block_gauges(file, name, effective, baseline, &mut gauges)?;
+            }
+            Select::CommentLines => {
+                comment_gauges(file, name, effective, baseline, &mut gauges)?;
+            }
         }
     }
-    Ok(violations)
+    Ok(gauges)
 }

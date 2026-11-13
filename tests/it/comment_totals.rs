@@ -1,4 +1,4 @@
-//! Total comment caps (`comments`) enforced from tokei's comment-line count.
+//! Total comment caps (`comment-lines`) enforced from tokei's comment-line count.
 
 #![allow(clippy::indexing_slicing)]
 
@@ -37,15 +37,23 @@ fn stderr(assertion: &Assert) -> String {
     String::from_utf8_lossy(&assertion.get_output().stderr).into_owned()
 }
 
+/// A v1 config applying `caps` to files matching `pattern`, with no base caps.
+fn policy(pattern: &str, caps: &str) -> String {
+    format!(
+        "version: 1\ndefault: false\nrestrictions:\n  policy:\n    {caps}\ngroups:\n  files:\n    - path: {pattern:?}\nrules:\n  - where: files\n    apply: policy\n"
+    )
+}
+
+/// A v1 config applying `caps` to Rust files.
+fn rust(caps: &str) -> String {
+    policy("*.rs", caps)
+}
+
 const THREE_COMMENTS: &str = "// one\n// two\n// three\nfn main() {}\n";
 
 #[test]
 fn comments_under_the_cap_pass() {
-    let output = run(
-        "limits:\n  Rust:\n    comments: 3\n",
-        &[("main.rs", THREE_COMMENTS)],
-    )
-    .success();
+    let output = run(&rust("comment-lines: 3"), &[("main.rs", THREE_COMMENTS)]).success();
     assert!(
         stdout(&output).contains("All files within size limits"),
         "{}",
@@ -55,14 +63,10 @@ fn comments_under_the_cap_pass() {
 
 #[test]
 fn comments_over_the_cap_fail() {
-    let output = run(
-        "limits:\n  Rust:\n    comments: 2\n",
-        &[("main.rs", THREE_COMMENTS)],
-    )
-    .code(1);
+    let output = run(&rust("comment-lines: 2"), &[("main.rs", THREE_COMMENTS)]).code(1);
     let out = stdout(&output);
     assert!(
-        out.contains("comments 3 lines (limit: 2, +1 over; too many comment lines)"),
+        out.contains("comment-lines 3 lines (limit: 2, +1 over; too many comment lines)"),
         "{out}"
     );
 }
@@ -71,13 +75,12 @@ fn comments_over_the_cap_fail() {
 /// claim a file-line overage or print `+0`.
 #[test]
 fn a_scope_only_breach_has_no_file_line_summary() {
-    let output = run(
-        "limits:\n  Rust:\n    comments: 2\n",
-        &[("main.rs", THREE_COMMENTS)],
-    )
-    .code(1);
+    let output = run(&rust("comment-lines: 2"), &[("main.rs", THREE_COMMENTS)]).code(1);
     let out = stdout(&output);
-    assert!(out.contains("+1 comment lines over limit"), "{out}");
+    assert!(
+        out.contains("+1 line over the comment-lines limit"),
+        "{out}"
+    );
     assert!(!out.contains("+0"), "{out}");
     assert!(!out.contains("+1 lines over limit"), "{out}");
 }
@@ -87,12 +90,12 @@ fn a_scope_only_breach_has_no_file_line_summary() {
 #[test]
 fn a_scope_breach_leaves_an_unbreached_file_gauge_quiet() {
     let output = run(
-        "limits:\n  Rust:\n    file: 500\n    comments: 2\n",
+        &rust("{file: 500, comment-lines: 2}"),
         &[("main.rs", THREE_COMMENTS)],
     )
     .code(1);
     let out = stdout(&output);
-    assert!(out.contains("comments 3 lines (limit: 2"), "{out}");
+    assert!(out.contains("comment-lines 3 lines (limit: 2"), "{out}");
     assert!(!out.contains("+0"), "{out}");
     assert!(!out.contains("+1 lines over limit"), "{out}");
 }
@@ -100,7 +103,7 @@ fn a_scope_breach_leaves_an_unbreached_file_gauge_quiet() {
 #[test]
 fn file_and_scope_overages_are_summarized_separately() {
     let output = run(
-        "limits:\n  Rust:\n    file: 2\n    comments: 2\n",
+        &rust("{file: 2, comment-lines: 2}"),
         &[(
             "main.rs",
             "// one\n// two\n// three\nfn a() {}\nfn b() {}\n",
@@ -109,20 +112,36 @@ fn file_and_scope_overages_are_summarized_separately() {
     .code(1);
     let out = stdout(&output);
     assert!(out.contains("5 lines (limit: 2, +3 over)"), "{out}");
-    assert!(out.contains("comments 3 lines (limit: 2, +1 over"), "{out}");
+    assert!(
+        out.contains("comment-lines 3 lines (limit: 2, +1 over"),
+        "{out}"
+    );
     assert!(out.contains("+3 lines over limit"), "{out}");
-    assert!(out.contains("+1 comment lines over limit"), "{out}");
+    assert!(
+        out.contains("+1 line over the comment-lines limit"),
+        "{out}"
+    );
 }
 
 #[test]
 fn count_mode_does_not_change_the_comments_cap() {
-    let output = run(
-        "count_mode: code\nlimits:\n  Rust:\n    comments: 2\n",
-        &[("main.rs", THREE_COMMENTS)],
-    )
-    .code(1);
+    let config = "\
+version: 1
+count: code
+default: false
+restrictions:
+  policy:
+    comment-lines: 2
+groups:
+  files:
+    - path: \"*.rs\"
+rules:
+  - where: files
+    apply: policy
+";
+    let output = run(config, &[("main.rs", THREE_COMMENTS)]).code(1);
     assert!(
-        stdout(&output).contains("comments 3 lines (limit: 2"),
+        stdout(&output).contains("comment-lines 3 lines (limit: 2"),
         "{}",
         stdout(&output)
     );
@@ -133,12 +152,12 @@ fn count_mode_does_not_change_the_comments_cap() {
 #[test]
 fn a_comments_override_reaches_an_unlisted_language() {
     let output = run(
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"*.py\"\n    comments: 1\n",
+        &policy("*.py", "comment-lines: 1"),
         &[("script.py", "# one\n# two\nprint('hi')\n")],
     )
     .code(1);
     assert!(
-        stdout(&output).contains("comments 2 lines (limit: 1"),
+        stdout(&output).contains("comment-lines 2 lines (limit: 1"),
         "{}",
         stdout(&output)
     );
@@ -147,7 +166,7 @@ fn a_comments_override_reaches_an_unlisted_language() {
 #[test]
 fn baseline_applies_to_comments() {
     let output = run_args(
-        "limits:\n  Rust:\n    comments: 10\n",
+        &rust("comment-lines: 10"),
         &[(
             "near.rs",
             "// one\n// two\n// three\n// four\n// five\n// six\n// seven\n// eight\nfn main() {}\n",
@@ -157,7 +176,7 @@ fn baseline_applies_to_comments() {
     .code(1);
     let out = stdout(&output);
     assert!(
-        out.contains("comments 8 lines (limit: 10, 80% of limit"),
+        out.contains("comment-lines 8 lines (limit: 10, 80% of limit"),
         "{out}"
     );
 }
@@ -165,7 +184,7 @@ fn baseline_applies_to_comments() {
 #[test]
 fn baseline_json_carries_the_scope_threshold() {
     let output = run_args(
-        "limits:\n  Rust:\n    comments: 10\n",
+        &rust("comment-lines: 10"),
         &[(
             "near.rs",
             "// one\n// two\n// three\n// four\n// five\n// six\n// seven\n// eight\nfn main() {}\n",
@@ -181,7 +200,7 @@ fn baseline_json_carries_the_scope_threshold() {
 #[test]
 fn json_keeps_file_fields_and_adds_scopes() {
     let output = run_args(
-        "limits:\n  Rust:\n    file: 500\n    comments: 2\n",
+        &rust("{file: 500, comment-lines: 2}"),
         &[("main.rs", THREE_COMMENTS)],
         &["--format", "json"],
     )
@@ -193,7 +212,7 @@ fn json_keeps_file_fields_and_adds_scopes() {
     assert_eq!(file["limit"], 500);
     assert_eq!(file["baseline-limit"], 500);
     let scope = &file["scopes"][0];
-    assert_eq!(scope["scope"], "comments");
+    assert_eq!(scope["scope"], "comment-lines");
     assert_eq!(scope["count"], 3);
     assert_eq!(scope["limit"], 2);
     assert_eq!(scope["baseline-limit"], 2);
@@ -205,7 +224,7 @@ fn json_keeps_file_fields_and_adds_scopes() {
 #[test]
 fn json_scope_only_violation_has_no_file_fields() {
     let output = run_args(
-        "limits:\n  Rust:\n    comments: 2\n",
+        &rust("comment-lines: 2"),
         &[("main.rs", THREE_COMMENTS)],
         &["--format", "json"],
     )
@@ -218,18 +237,30 @@ fn json_scope_only_violation_has_no_file_fields() {
     assert!(file.get("baseline-limit").is_none(), "{file}");
     assert!(file.get("bytes").is_none(), "{file}");
     let scope = &file["scopes"][0];
-    assert_eq!(scope["scope"], "comments");
+    assert_eq!(scope["scope"], "comment-lines");
     assert_eq!(scope["count"], 3);
     assert_eq!(scope["limit"], 2);
 }
 
 #[test]
 fn a_custom_scope_message_is_reported() {
-    let output = run(
-        "limits:\n  Rust:\n    comments: 2\nscopes:\n  comments:\n    message: keep comments short\n",
-        &[("main.rs", THREE_COMMENTS)],
-    )
-    .code(1);
+    let config = "\
+version: 1
+default: false
+scopes:
+  comment-lines:
+    message: keep comments short
+restrictions:
+  policy:
+    comment-lines: 2
+groups:
+  files:
+    - path: \"*.rs\"
+rules:
+  - where: files
+    apply: policy
+";
+    let output = run(config, &[("main.rs", THREE_COMMENTS)]).code(1);
     assert!(
         stdout(&output).contains("keep comments short"),
         "{}",
@@ -240,7 +271,7 @@ fn a_custom_scope_message_is_reported() {
 #[test]
 fn comments_in_limits_on_markdown_exit_two() {
     let output = run(
-        "limits:\n  Markdown:\n    comments: 30\n",
+        &policy("*.md", "comment-lines: 30"),
         &[("guide.md", "# Guide\nprose\n")],
     )
     .code(2);
@@ -252,21 +283,21 @@ fn comments_in_limits_on_markdown_exit_two() {
 #[test]
 fn comments_override_on_markdown_exits_two() {
     let output = run(
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"docs/*.md\"\n    comments: 30\n",
+        &policy("*.md", "comment-lines: 30"),
         &[("docs/guide.md", "# Guide\nprose\n")],
     )
     .code(2);
     let err = stderr(&output);
     assert!(err.contains("literate"), "{err}");
     assert!(err.contains("Markdown"), "{err}");
-    assert!(err.contains("comments"), "{err}");
+    assert!(err.contains("comment-lines"), "{err}");
     assert!(err.contains("docs/guide.md"), "{err}");
 }
 
 #[test]
 fn paths_prints_one_line_per_file_when_file_and_scope_breach() {
     let output = run_args(
-        "limits:\n  Rust:\n    file: 2\n    comments: 2\n",
+        &rust("{file: 2, comment-lines: 2}"),
         &[(
             "main.rs",
             "// one\n// two\n// three\nfn a() {}\nfn b() {}\n",

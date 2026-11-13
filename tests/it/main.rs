@@ -4,6 +4,7 @@ mod comments;
 mod common;
 mod config_apply;
 mod config_discovery;
+mod config_policy;
 mod config_root;
 mod config_rules;
 mod config_scopes;

@@ -5,7 +5,7 @@
   kind: "feat",
   difficulty: 5,
   tags: ("config", "report", "stateless"),
-  status: proposed(2026, 11, 13),
+  status: done(2026, 11, 14),
   links: parent("rework-config-around-groups-restrictions-and-rules.typ")
     + depends-on("apply-config-rules-in-one-resolver.typ"),
 )

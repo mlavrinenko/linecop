@@ -68,12 +68,13 @@ pub fn require(language: &str, scope: &str) -> Result<SupportLang> {
     })
 }
 
-/// Extracts merged comment blocks from a file tokei counts as `language`.
+/// Extracts merged comment blocks from a file tokei counts as `language`,
+/// naming `scope` in errors.
 ///
 /// # Errors
 /// Fails when the language has no grammar, or the file is unreadable or unparsable.
-pub fn extract(path: &Path, language: &str, gap: Gap) -> Result<Vec<CommentBlock>> {
-    let grammar = require(language, "comment")?;
+pub fn extract(path: &Path, language: &str, scope: &str, gap: Gap) -> Result<Vec<CommentBlock>> {
+    let grammar = require(language, scope)?;
     let source =
         fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
     extract_from_source(&source, grammar, gap)
