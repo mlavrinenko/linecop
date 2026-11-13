@@ -56,7 +56,42 @@ const REJECTED: &[(&str, &str, &str)] = &[
     (
         "message-only cap",
         "version: 1\ndefault:\n  file:\n    message: split\n",
-        "neither `lines` nor `bytes`",
+        "only `message`",
+    ),
+    (
+        "empty cap message",
+        "version: 1\ndefault:\n  file: {lines: 2, message: \"\"}\n",
+        "`message` is empty",
+    ),
+    (
+        "multi-line cap message",
+        "version: 1\ndefault:\n  file:\n    lines: 2\n    message: \"one\\ntwo\"\n",
+        "one line",
+    ),
+    (
+        "empty scope message",
+        "version: 1\nscopes:\n  comment-block:\n    message: \"\"\n",
+        "`message` is empty",
+    ),
+    (
+        "file scope with a select",
+        "version: 1\nscopes:\n  file:\n    select: comment-block\n",
+        "takes only `message`",
+    ),
+    (
+        "file scope with a contains",
+        "version: 1\nscopes:\n  file:\n    contains: TODO\n",
+        "takes only `message`",
+    ),
+    (
+        "file scope with a gap",
+        "version: 1\nscopes:\n  file:\n    gap: 0\n",
+        "takes only `message`",
+    ),
+    (
+        "message on ignore",
+        "version: 1\nrules:\n  - where: x\n    apply: ignore\n    message: nope\n",
+        "unknown field",
     ),
     (
         "unknown scope in default",
@@ -248,11 +283,6 @@ const REJECTED: &[(&str, &str, &str)] = &[
         "version: 1\nscopes:\n  todo:\n    select: comment-lines\n    gap: 2\n    message: x\n",
         "`gap`",
     ),
-    (
-        "file as a scope",
-        "version: 1\nscopes:\n  file:\n    select: comment-block\n",
-        "`file`",
-    ),
 ];
 
 #[test]
@@ -275,6 +305,7 @@ fn legal_cap_combinations_load() {
         "version: 1\ngroups:\n  x:\n    - path: \"*.rs\"\nrules:\n  - where: x\n    apply: ignore\n",
         "version: 1\ngroups:\n  x:\n    - path: \"*.rs\"\nrestrictions:\n  one: {file: 1}\n  two: {file: 2}\nrules:\n  - where: x\n    apply: [one, two]\n",
         "version: 1\nscopes:\n  todo:\n    select: comment-lines\n    message: x\n",
+        "version: 1\nscopes:\n  file:\n    message: keep it small\n",
         "version: 1\nscopes:\n  todo:\n    select: comment-block\n    contains: TODO\n    gap: 0\n    message: x\n",
     ];
     for yaml in cases {

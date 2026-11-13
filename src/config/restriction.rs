@@ -20,7 +20,13 @@ pub(super) fn validate_cap_set(config: &Config, caps: &CapSet, location: &str) -
         let CapValue::Limited(cap) = value else {
             continue;
         };
+        if let Some(message) = &cap.message {
+            super::validate_message(message, &format!("{location}.{name}"))?;
+        }
         if cap.is_empty() {
+            if cap.message.is_some() {
+                bail!("{location}.{name} sets only `message`; a cap needs `lines` or `bytes`");
+            }
             bail!("{location}.{name} sets neither `lines` nor `bytes`");
         }
         if cap.bytes.is_some() && scope.is_some_and(|scope| scope.select == Select::CommentLines) {

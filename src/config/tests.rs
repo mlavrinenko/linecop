@@ -259,6 +259,14 @@ fn builtin_scopes_exist_without_a_scopes_key() {
 }
 
 #[test]
+fn a_file_scope_sets_only_a_message() {
+    let config = parse("version: 1\nscopes:\n  file:\n    message: keep it small\n");
+    validate(&config).expect("valid");
+    assert_eq!(config.file_message(), Some("keep it small"));
+    assert!(config.scope("file").is_none(), "file is not a measure");
+}
+
+#[test]
 fn scopes_customize_the_builtins() {
     let yaml = "\
 version: 1

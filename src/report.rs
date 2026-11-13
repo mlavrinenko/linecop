@@ -1,4 +1,4 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;
 
 use anstyle::{AnsiColor, Style};
@@ -218,7 +218,12 @@ fn print_text(writer: &mut dyn Write, report: &CheckReport) -> Result<()> {
         .filter(|file| file.has_breaches())
         .collect();
     for file in &reported {
-        for breach in file_breaches(file).chain(scope_breaches(file)) {
+        let mut messaged = BTreeSet::new();
+        for mut breach in file_breaches(file).chain(scope_breaches(file)) {
+            let measure = breach.scope.unwrap_or("file");
+            if !messaged.insert(measure) {
+                breach.message = None;
+            }
             write_breach(writer, &file.path, &breach)?;
         }
     }

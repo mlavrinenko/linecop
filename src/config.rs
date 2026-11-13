@@ -76,6 +76,15 @@ pub struct Config {
     pub base_dir: Option<PathBuf>,
 }
 
+impl Config {
+    /// The message `scopes.file` sets for a file-cap breach, if any.
+    fn file_message(&self) -> Option<&str> {
+        self.scopes
+            .get("file")
+            .and_then(|scope| scope.message.as_deref())
+    }
+}
+
 fn default_base() -> CapSet {
     CapSet::builtin()
 }
@@ -150,8 +159,14 @@ fn validate_scopes(config: &Config) -> Result<()> {
         if name.trim().is_empty() {
             bail!("scope name is empty");
         }
+        if let Some(message) = &over.message {
+            validate_message(message, &format!("scope {name:?}"))?;
+        }
         if name == "file" {
-            bail!("`file` measures the whole file and cannot be redefined as a scope");
+            if over.select.is_some() || over.contains.is_some() || over.gap.is_some() {
+                bail!("scope \"file\" measures the whole file and takes only `message`");
+            }
+            continue;
         }
         let select = match ResolvedScope::builtin(name) {
             Some(base) => match over.select {
@@ -183,6 +198,17 @@ fn validate_scopes(config: &Config) -> Result<()> {
                 select.as_str()
             );
         }
+    }
+    Ok(())
+}
+
+/// Rejects a blank message and one that spans lines.
+fn validate_message(message: &str, location: &str) -> Result<()> {
+    if message.trim().is_empty() {
+        bail!("{location}: `message` is empty");
+    }
+    if message.contains('\n') || message.contains('\r') {
+        bail!("{location}: `message` must fit on one line");
     }
     Ok(())
 }

@@ -254,12 +254,18 @@ fn json_format_carries_bytes_for_capped_file() {
 fn file_cap_message_reaches_text_and_json() {
     let mut file = make_file("src/big.rs", "Rust", 600, 500);
     file.message = Some("split this module".to_owned());
+    file.bytes = Some(gauge(60, 40, 40, true));
     let report = report(vec![file]);
     let output = text(&report);
     assert!(
         output.contains("--- src/big.rs: 600 lines (limit: 500, +100 over; split this module)"),
         "{output}"
     );
+    assert!(
+        output.contains("--- src/big.rs: 60 bytes (max_bytes: 40, +20 over)"),
+        "{output}"
+    );
+    assert_eq!(output.matches("split this module").count(), 1, "{output}");
     assert_eq!(json(&report)[0]["message"], "split this module");
 }
 
@@ -405,9 +411,12 @@ fn text_and_json_carry_a_block_range_and_both_metrics() {
         "{output}"
     );
     assert!(
-        output.contains(
-            "--- src/lib.rs:10-20: comment-block 60 bytes (max_bytes: 40, +20 over; comment block is too long)"
-        ),
+        output.contains("--- src/lib.rs:10-20: comment-block 60 bytes (max_bytes: 40, +20 over)"),
+        "{output}"
+    );
+    assert_eq!(
+        output.matches("comment block is too long").count(),
+        1,
         "{output}"
     );
     assert!(

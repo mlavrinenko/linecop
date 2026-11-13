@@ -37,6 +37,9 @@ pub struct EffectiveCap {
     pub source: CapSource,
     /// The resolved scope for the measure; `None` for `file`.
     pub scope: Option<ResolvedScope>,
+    /// The message to report when the cap sets none: the scope's default, or
+    /// `scopes.file.message` for `file`.
+    fallback_message: Option<String>,
 }
 
 impl EffectiveCap {
@@ -46,15 +49,12 @@ impl EffectiveCap {
         self.value.cap()
     }
 
-    /// The message to report: the cap's own, else the scope's default.
+    /// The message to report: the cap's own, else the measure's default.
     #[must_use]
     pub fn message(&self) -> Option<&str> {
         match &self.value {
             CapValue::Off => None,
-            CapValue::Limited(cap) => cap
-                .message
-                .as_deref()
-                .or_else(|| self.scope.as_ref().map(|scope| scope.message.as_str())),
+            CapValue::Limited(cap) => cap.message.as_deref().or(self.fallback_message.as_deref()),
         }
     }
 }
@@ -73,12 +73,18 @@ impl EffectiveCaps {
             .map(|(name, value)| {
                 let source = sources.get(name).cloned().unwrap_or(CapSource::Default);
                 let scope = config.scope(name);
+                let fallback_message = if name == "file" {
+                    config.file_message().map(str::to_owned)
+                } else {
+                    scope.as_ref().map(|scope| scope.message.clone())
+                };
                 (
                     name.clone(),
                     EffectiveCap {
                         value: value.clone(),
                         source,
                         scope,
+                        fallback_message,
                     },
                 )
             })
