@@ -5,25 +5,57 @@
   kind: "feat",
   status: proposed(2026, 11, 12),
   difficulty: 4,
+  tags: ("config", "stateless"),
   links: depends-on("add-scope-keyed-caps-to-limits-and-overrides.typ")
-    + depends-on("enforce-comment-block-caps-with-line-ranges.typ"),
+    + depends-on("enforce-comment-block-caps-with-line-ranges.typ")
+    + depends-on("add-breach-messages-to-file-caps-and-overrides.typ"),
 )
 
-= Summary
+= AS-IS
 
-The built-in `comment` and `comments` scopes cover the first need. The `scopes` section should also let a project define a named scope once and use it in `limits` and `overrides`.
++ Add a `todo` scope under `scopes` in `.linecop.yaml`.
++ The section accepts only the built-in `comment` and `comments`.
++ 🔴 A `todo: 2` entry under `limits.Rust` is a config error, so a project cannot cap `TODO` comments without a new built-in.
 
-= Scope
+= TO-BE
 
-- `scopes.<name>` accepts `select: comment`, `per: block` or `per: file`, an optional literal `contains` filter, `gap` for block scopes, and `message`.
-- `contains` is a case-sensitive literal substring of the comment node text. Filter comment nodes first, then merge the selected nodes by `gap`; a non-matching comment node between two matches keeps them in separate blocks. `lines` and `bytes` count only the selected nodes.
-- A custom scope uses the same checker and report path as the built-in comment scopes: one gauge per breaching block for `per: block`, one gauge per file for `per: file`, and the scope `message`.
-- A per-file custom scope rejects a byte cap in v1, as the built-in `comments` scope does.
-- A scope referenced in `limits` or `overrides` but neither built in nor defined is a config error.
-- Example: a `todo` scope matching `TODO` comments, capped at 2 lines, without adding a Rust-specific config key.
-- Tests cover parsing, validation, case-sensitive `contains`, a non-matching node between matches, per-file aggregation, gap, byte rejection, and reports.
+- 🟢 `scopes.<name>` defines a scope once with `select: comment`, `per: block|file`, optional literal `contains`, `gap` for blocks, and `message`.
+- 🟢 `limits` and `overrides` accept the name; an unknown name is a config error.
+- 🟢 `contains` filters comment nodes before gap merging; a non-matching node between matches keeps blocks separate.
+- 🟢 Per-block scopes report one gauge per breaching block; per-file scopes one gauge per file, and a per-file scope rejects a byte cap.
+- 🟢 The scope uses the same checker, report and message path as the built-ins; its `message` is the default.
+
+```yaml
+scopes:
+  todo:
+    select: comment
+    per: block
+    contains: TODO
+    gap: 0
+    message: "too many TODO lines"
+limits:
+  Rust:
+    todo: 2
+```
+
+= Changes
+
+- `tests/it/config_scopes.rs`: the red test first, for parsing, case-sensitive `contains`, a non-matching node between matches, per-file aggregation, gap, byte rejection and an unknown name.
+- `tests/it/main.rs`: register the new test module.
+- `src/config/scope.rs`: parse custom scopes, resolve `contains`, and validate the name and per-value.
+- `src/config.rs`: accept custom names in `limits` and `overrides`, and reject an unknown one.
+- `src/checker/comment_blocks.rs`: filter nodes by `contains` before gap merging; emit one gauge per block or per file.
+- `src/schema.rs`, `linecop-schema.json`: allow a custom scope name and the new fields.
+- `README.md`, `CHANGELOG.md`, `skills/linecop/SKILL.md`: document the section and the example.
+
+= Alternatives
+
+- Regex selectors: a literal substring is enough for the first need, and regex invites accidental matches.
+- Function or test scopes: these need AST queries; later, if asked.
+- A built-in `todo` scope: every project's marker differs, so a config-defined scope stays general.
 
 = Out of scope
 
-- AST query selectors, and function or test scopes; later, if asked.
-- Regex in selectors.
+- AST query selectors, regex, function or test scopes.
+- Embedded languages and docstrings.
+- Byte caps for per-file custom scopes.

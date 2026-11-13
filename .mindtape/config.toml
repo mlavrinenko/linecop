@@ -1,14 +1,21 @@
 #:schema https://raw.githubusercontent.com/mlavrinenko/mindtape/main/schema/config.schema.json
-# .mindtape/config.toml — the `flow` preset.
+# .mindtape/config.toml — the `flow` preset plus the task-shape practice.
 #
-# A lifecycle with enforced transitions, for work that gets picked up, worked,
-# and closed. Suits one person or a small team equally — nothing here assumes
-# either.
+# The lifecycle is local: work is picked up, worked, blocked or closed, and
+# `mt flip` follows the `to` edges below. The task body is the
+# `mindtape:tasks` pack: a closed section set, numbered AS-IS steps with a 🔴
+# defect, TO-BE bullets opening with 🟢 and a fenced example, Changes bullets
+# naming a path, Alternatives for design work, and Out of scope. The optional
+# `statefulness` and `examples` rules are on, so every open non-decision task
+# also names `stateful` or `stateless`.
 #
-# Once any status declares `to`, `mt flip` gates every move to a listed edge
-# (a same-status re-stamp and the first stamp on a status-less task stay
-# exempt; `--force` overrides) and `mt check` flags a task sitting in a state
-# unreachable from the first one.
+# The pack's `unique` rules only cap a section at one; the local `require`
+# rules below make the four core sections mandatory, and `show-the-shape`
+# asks every open TO-BE for a fence, not only the feat, fix and dev kinds.
+
+extends = [
+  { pack = "mindtape:tasks", with = { statefulness = true, examples = true } },
+]
 
 [tasks]
 # Folder-derived tags: a task at tasks/backend/auth/rotate-keys.typ picks up
@@ -21,14 +28,6 @@ derive-tags = true
 [tasks.derive-tags]
 enabled = true
 collect = ["segments"]
-
-# What kind of work a task is. `milestone` coordinates its leaves and closes
-# through them, so it carries no work of its own. The list is closed so a
-# misspelled kind cannot silently fall out of a rule.
-[tasks.fields.kind]
-values = ["feat", "fix", "refactor", "docs", "test", "dev", "decision", "milestone"]
-required = "!terminal"
-example = "feat"
 
 [[tasks.status]]
 value = "proposed"
@@ -66,3 +65,54 @@ value = "cancelled"
 glyph = "🚫"
 color = "magenta"
 terminal = true
+
+# The pack caps a section at one but does not demand it; these do. The pack's
+# `write-as-is-section` and `write-changes-plan` only fire on a section that
+# exists, so without these a task could shed AS-IS or TO-BE and pass.
+[[tasks.body.headers.rules]]
+name = "require-as-is-section"
+path = ["AS-IS"]
+action = "require"
+when = "!terminal"
+message = "add one AS-IS section with the steps that show the defect"
+
+[[tasks.body.headers.rules]]
+name = "require-to-be-section"
+path = ["TO-BE"]
+action = "require"
+when = "!terminal"
+message = "add one TO-BE section saying how it should work"
+
+[[tasks.body.headers.rules]]
+name = "require-changes-section"
+path = ["Changes"]
+action = "require"
+when = "!terminal"
+message = "add one Changes section, one backticked path per bullet"
+
+[[tasks.body.headers.rules]]
+name = "require-out-of-scope-section"
+path = ["Out of scope"]
+action = "require"
+when = "!terminal"
+message = "add one Out of scope section so the diff stays one change"
+
+# `examples` only asks a feat, fix or dev task for a fence. Every task in this
+# repo can show its shape, so ask all of them.
+[[tasks.body.content.rules]]
+name = "show-the-shape"
+path = ["TO-BE"]
+assert = { must-match = "[`]{3}" }
+when = "!terminal"
+message = "show the proposed shape in a fenced block"
+
+# Test-first is this repo's rule; the task plan names the test that proves it.
+# The `tests/` path sits in Changes beside the source path, so an agent sees
+# both before writing code. A dev, docs or decision task has no test path, so
+# it is exempt; a CI task can opt out with the `no-test` tag.
+[[tasks.body.content.rules]]
+name = "name-the-proof-in-changes"
+path = ["Changes"]
+assert = { must-match = "(?m)^[ \\t]*-[ \\t]+`tests?/[^`]+`" }
+when = '!terminal && (kind == "feat" || kind == "fix" || kind == "refactor") && !has_tag("no-test")'
+message = "name the test file that proves this change under Changes"
