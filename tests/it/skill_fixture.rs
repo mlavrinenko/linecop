@@ -27,7 +27,7 @@ fn the_warning_band_adds_the_parser() {
 
 #[test]
 fn the_parser_looks_over_by_raw_lines() {
-    // count_mode: code is the trap: `wc -l` says over, linecop says under.
+    // count: code is the trap: `wc -l` says over, linecop says under.
     let parser = std::fs::read_to_string(format!("{FIXTURE}/src/parser.rs")).expect("read parser");
     assert!(
         parser.lines().count() > 80,

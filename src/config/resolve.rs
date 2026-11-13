@@ -1,5 +1,6 @@
 //! The one resolver: `default` caps, rules in order, terminal `ignore`.
 
+use std::borrow::Cow;
 use std::collections::BTreeMap;
 use std::path::Path;
 
@@ -173,13 +174,16 @@ impl<'a> Resolver<'a> {
     /// matching rule's restrictions, and stop at a matching `ignore`.
     #[must_use]
     pub fn resolve(&self, path: &Path, language: &str) -> Resolution {
+        let Some(path) = self.match_path(path) else {
+            return Resolution::Capped(self.default_caps());
+        };
         let mut caps = self.config.default.clone();
         let mut sources: BTreeMap<String, CapSource> = caps
             .iter()
             .map(|(name, _)| (name.clone(), CapSource::Default))
             .collect();
         for rule in &self.rules {
-            if !eval(&rule.tree, &self.groups, path, language) {
+            if !eval(&rule.tree, &self.groups, &path, language) {
                 continue;
             }
             match rule.apply {
@@ -193,6 +197,36 @@ impl<'a> Resolver<'a> {
             }
         }
         Resolution::Capped(EffectiveCaps::new(self.config, &caps, &sources))
+    }
+
+    /// The default-only caps, used when no group can reach the file.
+    fn default_caps(&self) -> EffectiveCaps {
+        let caps = &self.config.default;
+        let sources = caps
+            .iter()
+            .map(|(name, _)| (name.clone(), CapSource::Default))
+            .collect();
+        EffectiveCaps::new(self.config, caps, &sources)
+    }
+
+    /// The path a group matches: relative to the config's `base_dir` when the
+    /// file lies under it. A file outside that tree matches no group, as a
+    /// `.gitignore` never reaches outside its own directory; a synthetic path
+    /// that does not exist is matched as written, for library callers.
+    fn match_path<'p>(&self, path: &'p Path) -> Option<Cow<'p, Path>> {
+        let Some(base) = self.config.base_dir.as_deref() else {
+            return Some(Cow::Borrowed(path));
+        };
+        if let Ok(rest) = path.strip_prefix(base) {
+            return Some(Cow::Borrowed(rest));
+        }
+        match path.canonicalize() {
+            Ok(canonical) => canonical
+                .strip_prefix(base)
+                .ok()
+                .map(|rest| Cow::Owned(rest.to_path_buf())),
+            Err(_) => Some(Cow::Borrowed(path)),
+        }
     }
 
     /// Overlays one restriction field by field and records its provenance.

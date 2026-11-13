@@ -4,66 +4,37 @@
   "description": "Top-level configuration for linecop.",
   "type": "object",
   "properties": {
-    "count_mode": {
+    "count": {
       "description": "What to count: \"total\" (default), \"code\", \"code-comments\".",
-      "$ref": "#/$defs/CountMode",
+      "$ref": "#/$defs/Count",
       "default": "total"
     },
-    "exclude_dirs": {
-      "description": "Directory names to exclude from scanning (default: [\"target\"]).",
-      "type": "array",
-      "default": [
-        "target"
-      ],
-      "items": {
-        "type": "string"
-      }
-    },
-    "include_hidden": {
-      "description": "Scan dot-prefixed paths (default: false); VCS metadata stays excluded.",
-      "type": "boolean",
-      "default": false
-    },
-    "limits": {
-      "description": "Per-language caps: a scalar is `file` lines, a map names each scope.",
-      "type": "object",
-      "additionalProperties": {
-        "oneOf": [
-          {
-            "type": "integer",
-            "format": "uint64",
-            "minimum": 0
-          },
-          {
-            "type": "object",
-            "properties": {
-              "comment": {
-                "oneOf": [
-                  {
-                    "type": "integer",
-                    "format": "uint64",
-                    "minimum": 0
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "bytes": {
-                        "type": "integer",
-                        "format": "uint64",
-                        "minimum": 0
-                      },
-                      "lines": {
-                        "type": "integer",
-                        "format": "uint64",
-                        "minimum": 0
-                      }
-                    },
-                    "additionalProperties": false,
-                    "minProperties": 1
-                  }
-                ]
+    "default": {
+      "description": "The cap set every file starts from; omitted keeps `{file: 500}`,\n`false` starts empty and a map replaces it.",
+      "default": {
+        "file": {
+          "lines": 500
+        }
+      },
+      "oneOf": [
+        {
+          "type": "boolean",
+          "const": false
+        },
+        {
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        {
+          "type": "object",
+          "additionalProperties": {
+            "oneOf": [
+              {
+                "type": "boolean",
+                "const": false
               },
-              "comments": {
+              {
                 "oneOf": [
                   {
                     "type": "integer",
@@ -82,32 +53,9 @@
                         "type": "integer",
                         "format": "uint64",
                         "minimum": 0
-                      }
-                    },
-                    "additionalProperties": false,
-                    "minProperties": 1
-                  }
-                ]
-              },
-              "file": {
-                "oneOf": [
-                  {
-                    "type": "integer",
-                    "format": "uint64",
-                    "minimum": 0
-                  },
-                  {
-                    "type": "object",
-                    "properties": {
-                      "bytes": {
-                        "type": "integer",
-                        "format": "uint64",
-                        "minimum": 0
                       },
-                      "lines": {
-                        "type": "integer",
-                        "format": "uint64",
-                        "minimum": 0
+                      "message": {
+                        "type": "string"
                       }
                     },
                     "additionalProperties": false,
@@ -115,378 +63,126 @@
                   }
                 ]
               }
+            ]
+          },
+          "minProperties": 1
+        }
+      ]
+    },
+    "groups": {
+      "description": "Named lists of file selectors a `where` expression may use.",
+      "type": "object",
+      "additionalProperties": {
+        "type": "array",
+        "items": {
+          "$ref": "#/$defs/Selector"
+        }
+      },
+      "default": {}
+    },
+    "hidden": {
+      "description": "Scan dot-prefixed paths (default: false); VCS metadata stays excluded.",
+      "type": "boolean",
+      "default": false
+    },
+    "restrictions": {
+      "description": "Named partial cap sets a rule may apply.",
+      "type": "object",
+      "additionalProperties": {
+        "oneOf": [
+          {
+            "type": "boolean",
+            "const": false
+          },
+          {
+            "type": "integer",
+            "format": "uint64",
+            "minimum": 0
+          },
+          {
+            "type": "object",
+            "additionalProperties": {
+              "oneOf": [
+                {
+                  "type": "boolean",
+                  "const": false
+                },
+                {
+                  "oneOf": [
+                    {
+                      "type": "integer",
+                      "format": "uint64",
+                      "minimum": 0
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "bytes": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        },
+                        "lines": {
+                          "type": "integer",
+                          "format": "uint64",
+                          "minimum": 0
+                        },
+                        "message": {
+                          "type": "string"
+                        }
+                      },
+                      "additionalProperties": false,
+                      "minProperties": 1
+                    }
+                  ]
+                }
+              ]
             },
-            "additionalProperties": false,
             "minProperties": 1
           }
         ]
       },
-      "propertyNames": {
-        "enum": [
-          ".NET Resource",
-          "8th",
-          "ABAP",
-          "ABNF",
-          "APL",
-          "ASN.1",
-          "ASP",
-          "ASP.NET",
-          "ATS",
-          "AWK",
-          "AXAML",
-          "ActionScript",
-          "Ada",
-          "Agda",
-          "Alex",
-          "Alloy",
-          "Apache Velocity",
-          "Arduino C++",
-          "Ark TypeScript",
-          "Arturo",
-          "AsciiDoc",
-          "Assembly",
-          "Astro",
-          "AutoHotKey",
-          "Autoconf",
-          "Autoit",
-          "Automake",
-          "BASH",
-          "BQN",
-          "Ballerina",
-          "Batch",
-          "Bazel",
-          "Bean",
-          "Bicep",
-          "Bitbake",
-          "BrightScript",
-          "C",
-          "C Header",
-          "C Shell",
-          "C#",
-          "C++",
-          "C++ Header",
-          "C++ Module",
-          "CIL (SELinux)",
-          "CMake",
-          "COBOL",
-          "CSS",
-          "CUDA",
-          "CUE",
-          "Cabal",
-          "Cairo",
-          "Cangjie",
-          "Cassius",
-          "Ceylon",
-          "Chapel",
-          "Circom",
-          "Clojure",
-          "ClojureC",
-          "ClojureScript",
-          "CodeQL",
-          "CoffeeScript",
-          "Cogent",
-          "ColdFusion",
-          "ColdFusion CFScript",
-          "Common Lisp",
-          "Coq",
-          "Crystal",
-          "Cython",
-          "D",
-          "D2",
-          "DAML",
-          "Dart",
-          "Device Tree",
-          "Dhall",
-          "Dockerfile",
-          "Dream Maker",
-          "Dust.js",
-          "Ebuild",
-          "EdgeDB Schema Definition",
-          "EdgeQL",
-          "Edn",
-          "Elixir",
-          "Elm",
-          "Elvish",
-          "Emacs Dev Env",
-          "Emacs Lisp",
-          "Emojicode",
-          "Erlang",
-          "F#",
-          "F*",
-          "FEN",
-          "FORTRAN Legacy",
-          "FORTRAN Modern",
-          "Factor",
-          "Fennel",
-          "Fish",
-          "FlatBuffers Schema",
-          "Forge Config",
-          "Forth",
-          "FreeMarker",
-          "Futhark",
-          "GDB Script",
-          "GDScript",
-          "GDShader",
-          "GLSL",
-          "GNU Style Assembly",
-          "Gherkin (Cucumber)",
-          "Gleam",
-          "Glimmer JS",
-          "Glimmer TS",
-          "Gml",
-          "Go",
-          "Go HTML",
-          "GraphQL",
-          "Groovy",
-          "Gwion",
-          "HCL",
-          "HEX",
-          "HICAD",
-          "HLSL",
-          "HTML",
-          "Haml",
-          "Hamlet",
-          "Handlebars",
-          "Happy",
-          "Haskell",
-          "Haxe",
-          "Headache",
-          "Hex0",
-          "Hex1",
-          "Hex2",
-          "HolyC",
-          "Hy",
-          "INI",
-          "Idris",
-          "Intel HEX",
-          "Isabelle",
-          "JAI",
-          "JSLT",
-          "JSON",
-          "JSX",
-          "Janet",
-          "Java",
-          "JavaScript",
-          "Jinja2",
-          "Jsonnet",
-          "Julia",
-          "Julius",
-          "Jupyter Notebooks",
-          "Just",
-          "K",
-          "KV Language",
-          "Kaem",
-          "Kakoune script",
-          "Koka",
-          "Korn shell",
-          "Kotlin",
-          "LALRPOP",
-          "LD Script",
-          "LESS",
-          "LLVM",
-          "LOLCODE",
-          "Lauterbach PRACTICE Script",
-          "Lean",
-          "Lex",
-          "Lingua Franca",
-          "Liquid",
-          "LiveScript",
-          "Logtalk",
-          "Lua",
-          "Lucius",
-          "M1 Assembly",
-          "M4",
-          "MDX",
-          "MSBuild",
-          "Madlang",
-          "Makefile",
-          "Markdown",
-          "Max",
-          "Menhir",
-          "Meson",
-          "Metal Shading Language",
-          "Mint",
-          "Mlatu",
-          "Modelica",
-          "Module-Definition",
-          "Mojo",
-          "Monkey C",
-          "MoonBit",
-          "MoonScript",
-          "Mustache",
-          "Nextflow",
-          "Nim",
-          "Nix",
-          "Not Quite Perl",
-          "NuGet Config",
-          "Nushell",
-          "OCaml",
-          "Objective-C",
-          "Objective-C++",
-          "Odin",
-          "Open Policy Agent",
-          "OpenCL",
-          "OpenQASM",
-          "OpenSCAD",
-          "OpenType Feature File",
-          "Org",
-          "Oz",
-          "PHP",
-          "PO File",
-          "PRQL",
-          "PSL Assertion",
-          "Pacman's makepkg",
-          "Pan",
-          "Pascal",
-          "Perl",
-          "Pest",
-          "Phix",
-          "Plain Text",
-          "PlantUML",
-          "Poke",
-          "Polly",
-          "Pony",
-          "PostCSS",
-          "PowerShell",
-          "Processing",
-          "Prolog",
-          "Protocol Buffers",
-          "Pug",
-          "Puppet",
-          "PureScript",
-          "Pyret",
-          "Python",
-          "Q",
-          "QCL",
-          "QML",
-          "R",
-          "RPM Specfile",
-          "Racket",
-          "Rakefile",
-          "Raku",
-          "Razor",
-          "ReScript",
-          "ReStructuredText",
-          "Redscript",
-          "Ren'Py",
-          "Roc",
-          "Ruby",
-          "Ruby HTML",
-          "Rust",
-          "Rusty Object Notation",
-          "SIL",
-          "SQF",
-          "SQL",
-          "SRecode Template",
-          "SVG",
-          "SWIG",
-          "Sass",
-          "Scala",
-          "Scheme",
-          "Scons",
-          "ShaderLab",
-          "Shell",
-          "Slang",
-          "Slint",
-          "Smalltalk",
-          "Snakemake",
-          "Solidity",
-          "Specman e",
-          "Spice Netlist",
-          "Stan",
-          "Standard ML (SML)",
-          "Stata",
-          "Stratego/XT",
-          "Stylus",
-          "Svelte",
-          "Swift",
-          "SystemVerilog",
-          "TCL",
-          "TOML",
-          "TSX",
-          "TTCN-3",
-          "Tact",
-          "TeX",
-          "Templ",
-          "Tera",
-          "The WenYan Programming Language",
-          "Thrift",
-          "Twig",
-          "TypeScript",
-          "Typst",
-          "UMPL",
-          "Uiua",
-          "Unison",
-          "Unreal Markdown",
-          "Unreal Plugin",
-          "Unreal Project",
-          "Unreal Script",
-          "Unreal Shader",
-          "Unreal Shader Header",
-          "Ur/Web",
-          "Ur/Web Project",
-          "VB6/VBA",
-          "VBScript",
-          "VHDL",
-          "Vala",
-          "Verilog",
-          "Verilog Args File",
-          "Vim Script",
-          "Virgil",
-          "Visual Basic",
-          "Visual Studio Project",
-          "Visual Studio Solution",
-          "Vue",
-          "WebAssembly",
-          "WebGPU Shader Language",
-          "Wolfram",
-          "XAML",
-          "XML",
-          "XSL",
-          "Xcode Config",
-          "Xtend",
-          "YAML",
-          "ZenCode",
-          "Zig",
-          "ZoKrates",
-          "Zsh",
-          "hledger",
-          "jq"
-        ]
-      }
-    },
-    "overrides": {
-      "description": "Per-path overrides applied in order.",
-      "type": "array",
-      "default": [],
-      "items": {
-        "$ref": "#/$defs/Override"
-      }
+      "default": {}
     },
     "root": {
-      "description": "The directory this config describes, relative to the config file (default: its own).",
+      "description": "The directory this config describes, relative to the config file.",
       "type": [
         "string",
         "null"
       ],
       "default": null
     },
+    "rules": {
+      "description": "Ordered rules; every match overlays its restrictions.",
+      "type": "array",
+      "default": [],
+      "items": {
+        "$ref": "#/$defs/Rule"
+      }
+    },
     "scopes": {
-      "description": "Scope overrides; the built-in `comment` and `comments` scopes need no entry.",
+      "description": "Measure definitions; the built-ins are `comment-block` and `comment-lines`.",
       "type": "object",
       "additionalProperties": {
         "$ref": "#/$defs/Scope"
       },
       "default": {}
+    },
+    "version": {
+      "description": "The config format version; must be `1`.",
+      "type": "integer",
+      "format": "uint8",
+      "maximum": 255,
+      "minimum": 0
     }
   },
   "additionalProperties": false,
   "required": [
-    "limits"
+    "version"
   ],
   "$defs": {
-    "CountMode": {
-      "description": "What lines to count when checking limits.",
+    "Count": {
+      "description": "What lines to count when checking caps.",
       "oneOf": [
         {
           "description": "Count all lines (code + comments + blanks).",
@@ -505,163 +201,34 @@
         }
       ]
     },
-    "Override": {
-      "description": "A per-path override rule.",
+    "Rule": {
+      "description": "One ordered rule: when `where` holds, `apply` overlays its restrictions.",
       "type": "object",
       "properties": {
-        "comment": {
-          "description": "Cap on one comment block.",
-          "anyOf": [
+        "apply": {
+          "description": "A restriction name, an array of names, or `ignore`.",
+          "oneOf": [
             {
-              "oneOf": [
-                {
-                  "type": "integer",
-                  "format": "uint64",
-                  "minimum": 0
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "bytes": {
-                      "type": "integer",
-                      "format": "uint64",
-                      "minimum": 0
-                    },
-                    "lines": {
-                      "type": "integer",
-                      "format": "uint64",
-                      "minimum": 0
-                    }
-                  },
-                  "additionalProperties": false,
-                  "minProperties": 1
-                }
-              ]
+              "type": "string"
             },
             {
-              "type": "null"
+              "type": "array",
+              "items": {
+                "type": "string"
+              },
+              "minItems": 1
             }
-          ],
-          "default": null
+          ]
         },
-        "comments": {
-          "description": "Cap on comment lines in the whole file. Lines only in v1.",
-          "anyOf": [
-            {
-              "oneOf": [
-                {
-                  "type": "integer",
-                  "format": "uint64",
-                  "minimum": 0
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "bytes": {
-                      "type": "integer",
-                      "format": "uint64",
-                      "minimum": 0
-                    },
-                    "lines": {
-                      "type": "integer",
-                      "format": "uint64",
-                      "minimum": 0
-                    }
-                  },
-                  "additionalProperties": false,
-                  "minProperties": 1
-                }
-              ]
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "exclude": {
-          "description": "If true, matched files are excluded from checking.",
-          "type": "boolean",
-          "default": false
-        },
-        "file": {
-          "description": "Cap on the whole file; unset fields keep the language's cap.",
-          "anyOf": [
-            {
-              "oneOf": [
-                {
-                  "type": "integer",
-                  "format": "uint64",
-                  "minimum": 0
-                },
-                {
-                  "type": "object",
-                  "properties": {
-                    "bytes": {
-                      "type": "integer",
-                      "format": "uint64",
-                      "minimum": 0
-                    },
-                    "lines": {
-                      "type": "integer",
-                      "format": "uint64",
-                      "minimum": 0
-                    }
-                  },
-                  "additionalProperties": false,
-                  "minProperties": 1
-                }
-              ]
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
-        "limit": {
-          "description": "Custom line limit; alias for `file.lines` (set one).",
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "uint64",
-          "default": null,
-          "minimum": 0
-        },
-        "max_bytes": {
-          "description": "Byte cap; alias for `file.bytes` (set one).",
-          "type": [
-            "integer",
-            "null"
-          ],
-          "format": "uint64",
-          "default": null,
-          "minimum": 0
-        },
-        "pattern": {
-          "description": "A `.gitignore` line relative to `root`; `!` negation is unsupported.",
+        "where": {
+          "description": "A boolean selector over group names and `languages.<name>`.",
           "type": "string"
         }
       },
       "additionalProperties": false,
       "required": [
-        "pattern"
-      ]
-    },
-    "Per": {
-      "description": "What a scope measures.",
-      "oneOf": [
-        {
-          "description": "Each block separately.",
-          "type": "string",
-          "const": "block"
-        },
-        {
-          "description": "The whole file.",
-          "type": "string",
-          "const": "file"
-        }
+        "where",
+        "apply"
       ]
     },
     "Scope": {
@@ -698,20 +265,8 @@
           ],
           "default": null
         },
-        "per": {
-          "description": "Whether the cap measures each block or the whole file.",
-          "anyOf": [
-            {
-              "$ref": "#/$defs/Per"
-            },
-            {
-              "type": "null"
-            }
-          ],
-          "default": null
-        },
         "select": {
-          "description": "What to select; only `comment` is built in.",
+          "description": "What to select; required for a custom scope.",
           "anyOf": [
             {
               "$ref": "#/$defs/Select"
@@ -729,11 +284,39 @@
       "description": "What a scope selects.",
       "oneOf": [
         {
-          "description": "Comment nodes.",
+          "description": "Each comment block separately.",
           "type": "string",
-          "const": "comment"
+          "const": "comment-block"
+        },
+        {
+          "description": "Comment lines in the whole file.",
+          "type": "string",
+          "const": "comment-lines"
         }
       ]
+    },
+    "Selector": {
+      "description": "One file selector: `path` and `language` together are AND.",
+      "type": "object",
+      "properties": {
+        "language": {
+          "description": "A tokei language name, e.g. `Rust` or `Plain Text`.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
+        "path": {
+          "description": "A positive `.gitignore` line, matched from the config's `root`.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        }
+      },
+      "additionalProperties": false
     }
   }
 }

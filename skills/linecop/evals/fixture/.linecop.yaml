@@ -1,6 +1,13 @@
-limits:
-  Rust: 80
-  Markdown: 40
+version: 1
+count: code
+default: 80
 
-# Blank lines and comments are free: only code counts against a limit.
-count_mode: code
+restrictions:
+  docs: {file: 40}
+
+groups:
+  markdown: [{language: Markdown}]
+
+rules:
+  - where: markdown
+    apply: docs

@@ -1,5 +1,5 @@
 //! A config's `root` key names the tree it describes, so the file can sit in
-//! `.config/` and still read its patterns from the repository root.
+//! `.config/` and still read its group paths from the repository root.
 
 use crate::common::linecop;
 use std::path::Path;
@@ -14,14 +14,14 @@ fn write(path: &Path, content: &str) {
 }
 
 /// A repo with two over-limit files, `src/big.rs` and `src/other.rs`, and a
-/// `.config/linecop.yaml` that opens with `head` and excludes `src/big.rs`.
+/// `.config/linecop.yaml` that opens with `head` and ignores `src/big.rs`.
 fn repo(head: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("tempdir");
     std::fs::create_dir(dir.path().join(".git")).expect("mkdir");
     write(
         &dir.path().join(".config/linecop.yaml"),
         &format!(
-            "{head}limits:\n  Rust: 2\noverrides:\n  - pattern: \"src/big.rs\"\n    exclude: true\n"
+            "{head}version: 1\ndefault: 2\ngroups:\n  big:\n    - path: \"src/big.rs\"\nrules:\n  - where: big\n    apply: ignore\n"
         ),
     );
     write(&dir.path().join("src/big.rs"), BIG);
@@ -53,7 +53,7 @@ fn without_root_patterns_stay_at_the_config_directory() {
 }
 
 #[test]
-fn root_anchors_the_override_patterns() {
+fn root_anchors_the_group_paths() {
     let dir = repo("root: ..\n");
     assert_eq!(
         paths(dir.path(), &CONFIG),
@@ -77,7 +77,7 @@ fn a_root_below_the_config_scans_from_there() {
     let dir = tempfile::tempdir().expect("tempdir");
     write(
         &dir.path().join(".linecop.yaml"),
-        "root: src\nlimits:\n  Rust: 2\noverrides:\n  - pattern: \"/big.rs\"\n    exclude: true\n",
+        "version: 1\nroot: src\ndefault: 2\ngroups:\n  big:\n    - path: \"/big.rs\"\nrules:\n  - where: big\n    apply: ignore\n",
     );
     write(&dir.path().join("src/big.rs"), BIG);
     write(&dir.path().join("src/other.rs"), BIG);
@@ -135,7 +135,10 @@ fn discovery_from_a_subdirectory_scans_the_root() {
 #[test]
 fn a_dot_linecop_yaml_beside_it_wins() {
     let dir = repo("root: ..\n");
-    write(&dir.path().join(".linecop.yaml"), "limits:\n  Rust: 100\n");
+    write(
+        &dir.path().join(".linecop.yaml"),
+        "version: 1\ndefault: 100\n",
+    );
     assert_eq!(paths(dir.path(), &[]), (Some(0), String::new()));
 }
 

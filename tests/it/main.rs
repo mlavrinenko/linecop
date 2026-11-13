@@ -9,6 +9,6 @@ mod config_root;
 mod config_rules;
 mod config_scopes;
 mod config_selectors;
-mod override_paths;
+mod group_paths;
 mod skill_fixture;
 mod subcommands;

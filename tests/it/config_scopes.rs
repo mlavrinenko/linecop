@@ -1,6 +1,5 @@
-//! Scope-keyed caps in `limits` and `overrides`: the map forms, the scalar
-//! and alias shorthands, and how an override's `file` scope combines with the
-//! language's `file` cap.
+//! Cap-set map forms in `default` and `restrictions`, and how a restriction's
+//! `file` cap combines field by field with the default.
 
 use crate::common::{linecop, write_config};
 use assert_cmd::assert::Assert;
@@ -25,9 +24,9 @@ fn stdout(assertion: &Assert) -> String {
 }
 
 #[test]
-fn limits_map_form_caps_by_lines() {
+fn default_map_form_caps_by_lines() {
     let output = run(
-        "limits:\n  Rust:\n    file: 2\n",
+        "version: 1\ndefault:\n  file: 2\n",
         &[("big.rs", "fn a() {}\nfn b() {}\nfn c() {}\n")],
     )
     .code(1);
@@ -39,10 +38,10 @@ fn limits_map_form_caps_by_lines() {
 }
 
 #[test]
-fn limits_file_bytes_caps_a_file() {
+fn default_file_bytes_caps_a_file() {
     let body = "# Essay\none long paragraph that runs past a tiny byte cap\n";
     let output = run(
-        "limits:\n  Markdown:\n    file:\n      bytes: 20\n",
+        "version: 1\ndefault:\n  file:\n    bytes: 20\n",
         &[("ESSAY.md", body)],
     )
     .code(1);
@@ -53,13 +52,29 @@ fn limits_file_bytes_caps_a_file() {
     );
 }
 
-/// An override's `file` scope replaces only the fields it sets: `lines` leaves
-/// the language's `file.bytes` in force.
+/// A restriction's `file` cap replaces only the fields it sets: `lines` leaves
+/// the default `file.bytes` in force.
 #[test]
-fn override_file_lines_keeps_the_language_bytes() {
+fn a_restriction_line_cap_keeps_the_default_bytes() {
     let body = "# Essay\none long paragraph that runs past a tiny byte cap\n";
     let output = run(
-        "limits:\n  Markdown:\n    file:\n      lines: 200\n      bytes: 20\noverrides:\n  - pattern: \"ESSAY.md\"\n    file:\n      lines: 100\n",
+        "\
+version: 1
+default:
+  file:
+    lines: 200
+    bytes: 20
+restrictions:
+  essay:
+    file:
+      lines: 100
+groups:
+  essay:
+    - path: ESSAY.md
+rules:
+  - where: essay
+    apply: essay
+",
         &[("ESSAY.md", body)],
     )
     .code(1);
@@ -70,11 +85,27 @@ fn override_file_lines_keeps_the_language_bytes() {
     );
 }
 
-/// `file.bytes` on an override leaves the language's `file.lines` in force.
+/// `file.bytes` on a restriction leaves the default `file.lines` in force.
 #[test]
-fn override_file_bytes_keeps_the_language_lines() {
+fn a_restriction_byte_cap_keeps_the_default_lines() {
     let output = run(
-        "limits:\n  Markdown:\n    file:\n      lines: 2\n      bytes: 10000\noverrides:\n  - pattern: \"ESSAY.md\"\n    file:\n      bytes: 10000\n",
+        "\
+version: 1
+default:
+  file:
+    lines: 2
+    bytes: 10000
+restrictions:
+  essay:
+    file:
+      bytes: 10000
+groups:
+  essay:
+    - path: ESSAY.md
+rules:
+  - where: essay
+    apply: essay
+",
         &[("ESSAY.md", "# Essay\na\nb\n")],
     )
     .code(1);
@@ -85,12 +116,23 @@ fn override_file_bytes_keeps_the_language_lines() {
     );
 }
 
-/// The scalar aliases cover one field of `file`, so pairing `limit` with
-/// `file.bytes` is legal and both caps apply.
+/// One restriction can set both fields of `file`, and both caps apply.
 #[test]
-fn override_limit_and_file_bytes_combine() {
+fn a_restriction_can_set_lines_and_bytes() {
     let output = run(
-        "limits:\n  Markdown: 200\noverrides:\n  - pattern: \"ESSAY.md\"\n    limit: 2\n    file:\n      bytes: 10\n",
+        "\
+version: 1
+default: 200
+restrictions:
+  essay:
+    file: {lines: 2, bytes: 10}
+groups:
+  essay:
+    - path: ESSAY.md
+rules:
+  - where: essay
+    apply: essay
+",
         &[("ESSAY.md", "# Essay\na\nb\n")],
     )
     .code(1);

@@ -4,7 +4,8 @@
 use crate::common::{linecop, write_config};
 use std::path::Path;
 
-const STRICT: &str = "limits:\n  Rust: 2\n";
+const STRICT: &str = "version: 1\ndefault: 2\n";
+const LAX: &str = "version: 1\ndefault: 100\n";
 const BIG: &str = "fn a() {}\nfn b() {}\nfn c() {}\n";
 
 fn mkdir(path: &Path) {
@@ -126,7 +127,7 @@ fn nested_repo_stops_at_its_own_root() {
 fn nearest_config_wins() {
     let dir = repo();
     let sub = dir.path().join("src");
-    write_config(&sub, "limits:\n  Rust: 100\n");
+    write_config(&sub, LAX);
     passes_warning_free(&sub, &[]);
 }
 
@@ -134,7 +135,7 @@ fn nearest_config_wins() {
 fn explicit_config_bypasses_discovery() {
     let dir = repo();
     let lax = tempfile::tempdir().expect("tempdir");
-    let cfg = write_config(lax.path(), "limits:\n  Rust: 100\n");
+    let cfg = write_config(lax.path(), LAX);
     let cfg = cfg.to_str().expect("utf8");
     passes_warning_free(&dir.path().join("src"), &["--config", cfg]);
 }

@@ -1,395 +1,438 @@
 #![allow(clippy::indexing_slicing)]
-use super::caps::{Caps, CompiledOverride, effective_caps};
-use super::{Gauge, Violation, check, select_count};
-use crate::config::{Cap, Config, CountMode, Override, ScopeCaps};
-use crate::test_helpers::{make_config, make_file};
 
-fn caps(file: &crate::counter::FileStats, config: &Config) -> Option<Caps> {
-    effective_caps(file, config, &CompiledOverride::compile_all(config))
+use std::path::Path;
+
+use super::{CheckReport, FileReport, Gauge, check};
+use crate::config::{CapSource, Count, Resolution, Resolver};
+use crate::counter::FileStats;
+use crate::test_helpers::{config, make_file};
+
+/// Checks `files` under `yaml` at `baseline`.
+fn run_check(yaml: &str, files: &[FileStats], baseline: u8) -> CheckReport {
+    let config = config(yaml);
+    let resolver = Resolver::new(&config).expect("resolver");
+    check(files, &resolver, baseline).expect("check")
 }
 
-fn lines(violation: &Violation) -> Gauge {
-    violation.lines.expect("line gauge")
+/// The report entry whose file name is `name`.
+fn file_entry<'a>(report: &'a CheckReport, name: &str) -> &'a FileReport {
+    report
+        .files
+        .iter()
+        .find(|file| file.path.file_name().is_some_and(|base| base == name))
+        .unwrap_or_else(|| panic!("{name} missing from {:?}", report.files))
 }
 
-fn override_rule(
-    pattern: &str,
-    limit: Option<u64>,
-    max_bytes: Option<u64>,
-    exclude: bool,
-) -> Override {
-    Override {
-        pattern: pattern.into(),
-        limit,
-        max_bytes,
-        file: None,
-        comment: None,
-        comments: None,
-        exclude,
-    }
-}
-
-fn override_with_file(pattern: &str, file: Cap) -> Override {
-    Override {
-        pattern: pattern.into(),
-        limit: None,
-        max_bytes: None,
-        file: Some(file),
-        comment: None,
-        comments: None,
-        exclude: false,
-    }
+fn lines(file: &FileReport) -> Gauge {
+    file.lines.expect("line gauge")
 }
 
 #[test]
-fn no_violations_when_within_limits() {
-    let files = vec![make_file("src/main.rs", "Rust", 100, 10, 5)];
-    let config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-    let violations = check(&files, &config, 100).expect("check");
-    assert!(violations.is_empty());
+fn a_file_within_its_limit_is_carried_without_a_breach() {
+    let files = [make_file("src/main.rs", "Rust", 100, 10, 5)];
+    let report = run_check("version: 1\ndefault: 500\n", &files, 100);
+    assert_eq!(report.files.len(), 1);
+    assert!(!report.has_breaches());
+    assert!(!lines(file_entry(&report, "main.rs")).breached);
 }
 
 #[test]
-fn violation_when_exceeding_limit() {
-    let files = vec![make_file("src/big.rs", "Rust", 400, 60, 50)];
-    let config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-    let violations = check(&files, &config, 100).expect("check");
-    assert_eq!(violations.len(), 1);
-    assert_eq!(lines(&violations[0]).count, 510);
-    assert_eq!(lines(&violations[0]).limit, 500);
+fn a_file_over_its_limit_breaches() {
+    let files = [make_file("src/big.rs", "Rust", 400, 60, 50)];
+    let report = run_check("version: 1\ndefault: 500\n", &files, 100);
+    assert!(report.has_breaches());
+    let gauge = lines(file_entry(&report, "big.rs"));
+    assert_eq!((gauge.count, gauge.limit), (510, 500));
 }
 
 #[test]
-fn exclude_override_skips_file() {
-    let files = vec![make_file("RESEARCH.md", "Markdown", 300, 0, 10)];
-    let overrides = vec![override_rule("RESEARCH.md", None, None, true)];
-    let config = make_config(&[("Markdown", 200)], overrides, CountMode::Total);
-    let violations = check(&files, &config, 100).expect("check");
-    assert!(violations.is_empty());
+fn an_ignore_rule_skips_the_file() {
+    let yaml = "\
+version: 1
+default: 2
+groups:
+  skip:
+    - path: RESEARCH.md
+rules:
+  - where: skip
+    apply: ignore
+";
+    let files = [make_file("RESEARCH.md", "Markdown", 300, 0, 10)];
+    let report = run_check(yaml, &files, 100);
+    assert!(report.files.is_empty());
 }
 
 #[test]
-fn limit_override_replaces_language_limit() {
-    let files = vec![make_file("src/generated.rs", "Rust", 900, 10, 10)];
-    let overrides = vec![override_rule("src/generated.rs", Some(1000), None, false)];
-    let config = make_config(&[("Rust", 500)], overrides, CountMode::Total);
-    let violations = check(&files, &config, 100).expect("check");
-    assert!(violations.is_empty());
+fn a_restriction_replaces_the_default_file_cap() {
+    let yaml = "\
+version: 1
+default: 500
+restrictions:
+  wide:
+    file: 1000
+groups:
+  generated:
+    - path: src/generated.rs
+rules:
+  - where: generated
+    apply: wide
+";
+    let files = [make_file("src/generated.rs", "Rust", 900, 10, 10)];
+    let report = run_check(yaml, &files, 100);
+    assert!(!report.has_breaches());
+    assert_eq!(lines(file_entry(&report, "generated.rs")).limit, 1000);
 }
 
 #[test]
-fn code_only_mode() {
-    let files = vec![make_file("src/main.rs", "Rust", 400, 60, 50)];
-    let config = make_config(&[("Rust", 500)], vec![], CountMode::Code);
-    let violations = check(&files, &config, 100).expect("check");
-    assert!(violations.is_empty());
-}
-
-#[test]
-fn code_comments_mode() {
-    let files = vec![make_file("src/main.rs", "Rust", 400, 60, 50)];
-    let config = make_config(&[("Rust", 500)], vec![], CountMode::CodeComments);
-    let violations = check(&files, &config, 100).expect("check");
-    assert!(violations.is_empty());
-}
-
-#[test]
-fn code_comments_mode_violation() {
-    let files = vec![make_file("src/main.rs", "Rust", 450, 60, 50)];
-    let config = make_config(&[("Rust", 500)], vec![], CountMode::CodeComments);
-    let violations = check(&files, &config, 100).expect("check");
-    assert_eq!(violations.len(), 1);
-    assert_eq!(lines(&violations[0]).count, 510);
-}
-
-#[test]
-fn file_without_matching_language_skipped() {
-    let files = vec![make_file("script.py", "Python", 1000, 0, 0)];
-    let config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-    let violations = check(&files, &config, 100).expect("check");
-    assert!(violations.is_empty());
-}
-
-#[test]
-fn override_order_matters() {
-    let files = vec![make_file("src/gen.rs", "Rust", 800, 0, 0)];
-    let overrides = vec![
-        override_rule("src/gen.rs", Some(1000), None, false),
-        override_rule("src/*.rs", None, None, true),
+fn a_rule_caps_only_the_language_it_selects() {
+    let yaml = "\
+version: 1
+default: false
+restrictions:
+  tight:
+    file: 2
+groups:
+  python:
+    - language: Python
+rules:
+  - where: python
+    apply: tight
+";
+    let files = [
+        make_file("script.py", "Python", 1000, 0, 0),
+        make_file("main.rs", "Rust", 1000, 0, 0),
     ];
-    let config = make_config(&[("Rust", 500)], overrides, CountMode::Total);
-    let violations = check(&files, &config, 100).expect("check");
-    assert!(violations.is_empty());
+    let report = run_check(yaml, &files, 100);
+    assert_eq!(report.files.len(), 1);
+    assert_eq!(lines(file_entry(&report, "script.py")).limit, 2);
+}
+
+#[test]
+fn rules_apply_in_order_and_ignore_is_terminal() {
+    let yaml = "\
+version: 1
+default: 500
+restrictions:
+  wide:
+    file: 1000
+groups:
+  generated:
+    - path: src/gen.rs
+  rust:
+    - path: \"src/*.rs\"
+rules:
+  - where: generated
+    apply: wide
+  - where: rust
+    apply: ignore
+";
+    let files = [make_file("src/gen.rs", "Rust", 800, 0, 0)];
+    assert!(run_check(yaml, &files, 100).files.is_empty());
+}
+
+#[test]
+fn count_code_skips_comments_and_blanks() {
+    let files = [make_file("src/main.rs", "Rust", 400, 60, 50)];
+    let config = "version: 1\ncount: code\ndefault: 500\n";
+    assert!(!run_check(config, &files, 100).has_breaches());
+}
+
+#[test]
+fn count_code_comments_skips_blanks() {
+    let files = [make_file("src/main.rs", "Rust", 400, 60, 50)];
+    let config = "version: 1\ncount: code-comments\ndefault: 500\n";
+    assert!(!run_check(config, &files, 100).has_breaches());
+}
+
+#[test]
+fn count_code_comments_can_breach() {
+    let files = [make_file("src/main.rs", "Rust", 450, 60, 50)];
+    let config = "version: 1\ncount: code-comments\ndefault: 500\n";
+    let report = run_check(config, &files, 100);
+    assert_eq!(lines(file_entry(&report, "main.rs")).count, 510);
 }
 
 #[test]
 fn select_count_total() {
     let file = make_file("a.rs", "Rust", 10, 5, 3);
-    assert_eq!(select_count(&file, CountMode::Total), 18);
+    assert_eq!(super::select_count(&file, Count::Total), 18);
 }
 
 #[test]
 fn select_count_code() {
     let file = make_file("a.rs", "Rust", 10, 5, 3);
-    assert_eq!(select_count(&file, CountMode::Code), 10);
+    assert_eq!(super::select_count(&file, Count::Code), 10);
 }
 
 #[test]
 fn select_count_code_comments() {
     let file = make_file("a.rs", "Rust", 10, 5, 3);
-    assert_eq!(select_count(&file, CountMode::CodeComments), 15);
+    assert_eq!(super::select_count(&file, Count::CodeComments), 15);
 }
 
 #[test]
-fn effective_caps_with_no_overrides() {
-    let file = make_file("src/main.rs", "Rust", 10, 0, 0);
-    let config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
+fn effective_caps_start_from_default() {
+    let config = config("version: 1\ndefault: 500\n");
+    let resolver = Resolver::new(&config).expect("resolver");
+    let Resolution::Capped(caps) = resolver.resolve(Path::new("src/main.rs"), "Rust") else {
+        panic!("expected effective caps");
+    };
+    assert_eq!(caps.cap("file").and_then(|cap| cap.lines), Some(500));
+    assert_eq!(caps.source("file"), Some(&CapSource::Default));
+    assert!(caps.get("comment-block").is_none());
+}
+
+#[test]
+fn default_applies_to_every_language() {
+    let files = [make_file("script.py", "Python", 600, 0, 0)];
+    let report = run_check("version: 1\ndefault: 500\n", &files, 100);
+    assert_eq!(lines(file_entry(&report, "script.py")).limit, 500);
+}
+
+#[test]
+fn a_restriction_overrides_the_default() {
+    let yaml = "\
+version: 1
+default: 500
+restrictions:
+  tight:
+    file: 300
+groups:
+  rust:
+    - language: Rust
+rules:
+  - where: rust
+    apply: tight
+";
+    let files = [make_file("main.rs", "Rust", 350, 0, 0)];
+    let report = run_check(yaml, &files, 100);
+    assert_eq!(lines(file_entry(&report, "main.rs")).limit, 300);
+}
+
+#[test]
+fn a_false_default_leaves_unmatched_languages_uncapped() {
+    let yaml = "\
+version: 1
+default: false
+restrictions:
+  tight:
+    file: 500
+groups:
+  rust:
+    - language: Rust
+rules:
+  - where: rust
+    apply: tight
+";
+    let files = [
+        make_file("main.rs", "Rust", 100, 0, 0),
+        make_file("script.py", "Python", 1000, 0, 0),
+    ];
+    let report = run_check(yaml, &files, 100);
+    assert_eq!(report.files.len(), 1);
     assert_eq!(
-        caps(&file, &config),
-        Some(Caps {
-            lines: Some(500),
-            bytes: None,
-            comment: None,
-            comments: None,
-        })
+        file_entry(&report, "main.rs")
+            .path
+            .file_name()
+            .expect("name"),
+        "main.rs"
     );
 }
 
 #[test]
-fn effective_caps_exclude_returns_none() {
-    let file = make_file("RESEARCH.md", "Markdown", 10, 0, 0);
-    let overrides = vec![override_rule("RESEARCH.md", None, None, true)];
-    let config = make_config(&[("Markdown", 200)], overrides, CountMode::Total);
-    assert_eq!(caps(&file, &config), None);
-}
-
-#[test]
-fn default_limit_applies_to_unlisted_languages() {
-    let files = vec![make_file("script.py", "Python", 600, 0, 0)];
-    let mut config = make_config(&[], vec![], CountMode::Total);
-    config.default_limit = Some(500);
-    let violations = check(&files, &config, 100).expect("check");
-    assert_eq!(violations.len(), 1);
-    assert_eq!(lines(&violations[0]).limit, 500);
-}
-
-#[test]
-fn default_limit_overridden_by_language_limit() {
-    let files = vec![make_file("main.rs", "Rust", 350, 0, 0)];
-    let mut config = make_config(&[("Rust", 300)], vec![], CountMode::Total);
-    config.default_limit = Some(500);
-    let violations = check(&files, &config, 100).expect("check");
-    assert_eq!(violations.len(), 1);
-    assert_eq!(lines(&violations[0]).limit, 300);
-}
-
-#[test]
-fn no_default_limit_skips_unlisted_languages() {
-    let files = vec![make_file("script.py", "Python", 1000, 0, 0)];
-    let config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-    let violations = check(&files, &config, 100).expect("check");
-    assert!(violations.is_empty());
-}
-
-#[test]
-fn glob_pattern_matching() {
-    let files = vec![make_file("docs/RESEARCH.md", "Markdown", 300, 0, 0)];
-    let overrides = vec![override_rule("docs/*.md", None, None, true)];
-    let config = make_config(&[("Markdown", 200)], overrides, CountMode::Total);
-    let violations = check(&files, &config, 100).expect("check");
-    assert!(violations.is_empty());
+fn group_paths_match_globs() {
+    let yaml = "\
+version: 1
+default: 2
+groups:
+  docs:
+    - path: \"docs/*.md\"
+rules:
+  - where: docs
+    apply: ignore
+";
+    let files = [make_file("docs/RESEARCH.md", "Markdown", 300, 0, 0)];
+    assert!(run_check(yaml, &files, 100).files.is_empty());
 }
 
 #[test]
 fn baseline_reports_near_limit_files() {
-    let files = vec![make_file("src/near.rs", "Rust", 450, 0, 0)];
-    let config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-    let violations = check(&files, &config, 90).expect("check");
-    assert_eq!(violations.len(), 1);
-    assert_eq!(lines(&violations[0]).count, 450);
-    assert_eq!(lines(&violations[0]).limit, 500);
-    assert_eq!(lines(&violations[0]).baseline_limit, 450);
+    let files = [make_file("src/near.rs", "Rust", 450, 0, 0)];
+    let report = run_check("version: 1\ndefault: 500\n", &files, 90);
+    let gauge = lines(file_entry(&report, "near.rs"));
+    assert_eq!((gauge.count, gauge.limit), (450, 500));
+    assert_eq!(gauge.baseline_limit, 450);
+    assert!(gauge.breached);
 }
 
 #[test]
-fn baseline_below_threshold_no_violation() {
-    let files = vec![make_file("src/ok.rs", "Rust", 440, 0, 0)];
-    let config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-    let violations = check(&files, &config, 90).expect("check");
-    assert!(violations.is_empty());
+fn baseline_below_the_threshold_is_quiet() {
+    let files = [make_file("src/ok.rs", "Rust", 440, 0, 0)];
+    let report = run_check("version: 1\ndefault: 500\n", &files, 90);
+    assert!(!lines(file_entry(&report, "ok.rs")).breached);
 }
 
 #[test]
-fn baseline_100_backward_compatible() {
-    let files = vec![make_file("src/exact.rs", "Rust", 500, 0, 0)];
-    let config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-    let violations = check(&files, &config, 100).expect("check");
-    assert!(violations.is_empty(), "exactly at limit should not violate");
+fn baseline_100_needs_a_strict_breach() {
+    let files = [make_file("src/exact.rs", "Rust", 500, 0, 0)];
+    let report = run_check("version: 1\ndefault: 500\n", &files, 100);
+    assert!(!lines(file_entry(&report, "exact.rs")).breached);
 }
 
 #[test]
 fn baseline_50_percent() {
-    let files = vec![make_file("src/half.rs", "Rust", 250, 0, 0)];
-    let config = make_config(&[("Rust", 500)], vec![], CountMode::Total);
-    let violations = check(&files, &config, 50).expect("check");
-    assert_eq!(violations.len(), 1);
-    assert_eq!(lines(&violations[0]).baseline_limit, 250);
-}
-
-fn byte_capped(pattern: &str, limit: Option<u64>, max_bytes: u64) -> Vec<Override> {
-    vec![override_rule(pattern, limit, Some(max_bytes), false)]
+    let files = [make_file("src/half.rs", "Rust", 250, 0, 0)];
+    let report = run_check("version: 1\ndefault: 500\n", &files, 50);
+    let gauge = lines(file_entry(&report, "half.rs"));
+    assert_eq!(gauge.baseline_limit, 250);
+    assert!(gauge.breached);
 }
 
 #[test]
-fn max_bytes_breach_under_line_limit() {
+fn a_byte_cap_breaches_under_the_line_cap() {
     let mut file = make_file("CONTRIBUTING.md", "Markdown", 128, 0, 0);
     file.bytes = 30853;
-    let overrides = byte_capped("CONTRIBUTING.md", Some(142), 14000);
-    let config = make_config(&[("Markdown", 200)], overrides, CountMode::Total);
-    let violations = check(&[file], &config, 100).expect("check");
-    assert_eq!(violations.len(), 1);
-    assert!(!lines(&violations[0]).breached);
-    let bytes = violations[0].bytes.expect("byte gauge");
+    let yaml = "\
+version: 1
+default: false
+restrictions:
+  essay:
+    file: {lines: 142, bytes: 14000}
+groups:
+  essay:
+    - path: CONTRIBUTING.md
+rules:
+  - where: essay
+    apply: essay
+";
+    let report = run_check(yaml, &[file], 100);
+    let entry = file_entry(&report, "CONTRIBUTING.md");
+    assert!(!lines(entry).breached);
+    let bytes = entry.bytes.expect("byte gauge");
     assert!(bytes.breached);
     assert_eq!((bytes.count, bytes.limit), (30853, 14000));
 }
 
 #[test]
-fn max_bytes_within_cap_no_violation() {
+fn a_byte_cap_within_the_limit_does_not_breach() {
     let mut file = make_file("CONTRIBUTING.md", "Markdown", 128, 0, 0);
     file.bytes = 14000;
-    let overrides = byte_capped("CONTRIBUTING.md", None, 14000);
-    let config = make_config(&[("Markdown", 200)], overrides, CountMode::Total);
-    assert!(check(&[file], &config, 100).expect("check").is_empty());
+    let yaml = "\
+version: 1
+default: false
+restrictions:
+  essay:
+    file: {bytes: 14000}
+groups:
+  essay:
+    - path: CONTRIBUTING.md
+rules:
+  - where: essay
+    apply: essay
+";
+    assert!(!run_check(yaml, &[file], 100).has_breaches());
 }
 
 #[test]
-fn max_bytes_only_override_keeps_language_limit() {
-    let file = make_file("CONTRIBUTING.md", "Markdown", 10, 0, 0);
-    let overrides = byte_capped("CONTRIBUTING.md", None, 14000);
-    let config = make_config(&[("Markdown", 200)], overrides, CountMode::Total);
-    assert_eq!(
-        caps(&file, &config),
-        Some(Caps {
-            lines: Some(200),
-            bytes: Some(14000),
-            comment: None,
-            comments: None,
-        })
-    );
+fn a_byte_only_restriction_keeps_the_default_lines() {
+    let yaml = "\
+version: 1
+default:
+  file: 200
+restrictions:
+  essay:
+    file:
+      bytes: 14000
+groups:
+  essay:
+    - path: CONTRIBUTING.md
+rules:
+  - where: essay
+    apply: essay
+";
+    let config = config(yaml);
+    let resolver = Resolver::new(&config).expect("resolver");
+    let Resolution::Capped(caps) = resolver.resolve(Path::new("CONTRIBUTING.md"), "Markdown")
+    else {
+        panic!("expected effective caps");
+    };
+    let file = caps.cap("file").expect("file cap");
+    assert_eq!(file.lines, Some(200));
+    assert_eq!(file.bytes, Some(14000));
 }
 
 #[test]
-fn baseline_applies_to_max_bytes() {
+fn a_line_only_restriction_keeps_the_default_bytes() {
+    let yaml = "\
+version: 1
+default:
+  file: {lines: 2, bytes: 10000}
+restrictions:
+  essay:
+    file:
+      lines: 50
+groups:
+  essay:
+    - path: ESSAY.md
+rules:
+  - where: essay
+    apply: essay
+";
+    let config = config(yaml);
+    let resolver = Resolver::new(&config).expect("resolver");
+    let Resolution::Capped(caps) = resolver.resolve(Path::new("ESSAY.md"), "Markdown") else {
+        panic!("expected effective caps");
+    };
+    let file = caps.cap("file").expect("file cap");
+    assert_eq!(file.lines, Some(50));
+    assert_eq!(file.bytes, Some(10000));
+}
+
+#[test]
+fn baseline_applies_to_a_byte_cap() {
     let mut file = make_file("CONTRIBUTING.md", "Markdown", 10, 0, 0);
     file.bytes = 900;
-    let overrides = byte_capped("CONTRIBUTING.md", None, 1000);
-    let config = make_config(&[("Markdown", 200)], overrides, CountMode::Total);
-    let violations = check(&[file], &config, 90).expect("check");
-    assert_eq!(violations.len(), 1);
-    let bytes = violations[0].bytes.expect("byte gauge");
+    let yaml = "\
+version: 1
+default: false
+restrictions:
+  essay:
+    file: {bytes: 1000}
+groups:
+  essay:
+    - path: CONTRIBUTING.md
+rules:
+  - where: essay
+    apply: essay
+";
+    let report = run_check(yaml, &[file], 90);
+    let bytes = file_entry(&report, "CONTRIBUTING.md")
+        .bytes
+        .expect("byte gauge");
     assert_eq!(bytes.baseline_limit, 900);
     assert!(bytes.breached);
 }
 
 #[test]
-fn no_override_reaches_outside_the_config_directory() {
-    let file = make_file("src/gen.rs", "Rust", 10, 0, 0);
-    let overrides = vec![override_rule("src/gen.rs", None, None, true)];
-    let mut config = make_config(&[("Rust", 5)], overrides, CountMode::Total);
-    config.base_dir = Some("/nonexistent/repo".into());
-    let lines = caps(&file, &config).and_then(|caps| caps.lines);
-    assert_eq!(lines, Some(5));
-}
-
-#[test]
-fn effective_caps_include_a_language_byte_cap() {
-    let mut config = make_config(&[], vec![], CountMode::Total);
-    config.limits.insert(
-        "Markdown".to_owned(),
-        ScopeCaps {
-            file: Some(Cap::bytes(100)),
-            ..ScopeCaps::default()
-        },
-    );
-    let file = make_file("README.md", "Markdown", 10, 0, 0);
-    assert_eq!(
-        caps(&file, &config),
-        Some(Caps {
-            lines: None,
-            bytes: Some(100),
-            comment: None,
-            comments: None,
-        })
-    );
-}
-
-#[test]
-fn override_file_lines_keeps_the_language_bytes() {
-    let mut config = make_config(&[], vec![], CountMode::Total);
-    config.limits.insert(
-        "Markdown".to_owned(),
-        ScopeCaps {
-            file: Some(Cap::new(Some(200), Some(100))),
-            ..ScopeCaps::default()
-        },
-    );
-    config.overrides = vec![override_with_file("ESSAY.md", Cap::lines(50))];
-    let file = make_file("ESSAY.md", "Markdown", 10, 0, 0);
-    assert_eq!(
-        caps(&file, &config),
-        Some(Caps {
-            lines: Some(50),
-            bytes: Some(100),
-            comment: None,
-            comments: None,
-        })
-    );
-}
-
-#[test]
-fn override_file_bytes_keeps_the_language_lines() {
-    let mut config = make_config(&[], vec![], CountMode::Total);
-    config.limits.insert(
-        "Markdown".to_owned(),
-        ScopeCaps {
-            file: Some(Cap::new(Some(2), Some(10000))),
-            ..ScopeCaps::default()
-        },
-    );
-    config.overrides = vec![override_with_file("ESSAY.md", Cap::bytes(200))];
-    let file = make_file("ESSAY.md", "Markdown", 10, 0, 0);
-    assert_eq!(
-        caps(&file, &config),
-        Some(Caps {
-            lines: Some(2),
-            bytes: Some(200),
-            comment: None,
-            comments: None,
-        })
-    );
-}
-
-#[test]
-fn default_limit_skips_a_language_that_names_another_scope() {
-    let mut config = make_config(&[], vec![], CountMode::Total);
-    config.default_limit = Some(500);
-    config.limits.insert(
-        "Rust".to_owned(),
-        ScopeCaps {
-            comment: Some(Cap::lines(3)),
-            ..ScopeCaps::default()
-        },
-    );
-    let file = make_file("main.rs", "Rust", 1000, 0, 0);
-    assert_eq!(
-        caps(&file, &config),
-        Some(Caps {
-            lines: None,
-            bytes: None,
-            comment: Some(Cap::lines(3)),
-            comments: None,
-        }),
-        "a `comment`-only entry does not inherit the fallback file cap"
-    );
+fn a_rule_reaches_an_unlisted_language_without_a_default() {
+    let yaml = "\
+version: 1
+default: false
+restrictions:
+  docs:
+    file:
+      bytes: 5
+groups:
+  docs:
+    - path: NOTES.md
+rules:
+  - where: docs
+    apply: docs
+";
+    let mut file = make_file("NOTES.md", "Markdown", 1, 0, 0);
+    file.bytes = 14;
+    let report = run_check(yaml, &[file], 100);
+    let entry = file_entry(&report, "NOTES.md");
+    assert!(entry.lines.is_none());
+    assert_eq!(entry.bytes.expect("byte gauge").limit, 5);
 }

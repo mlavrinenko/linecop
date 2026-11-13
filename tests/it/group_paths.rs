@@ -1,17 +1,19 @@
-//! An override pattern reads as a path from the config file's directory, so
+//! A group's path pattern reads as a path from the config file's directory, so
 //! one config gives the same verdict whatever path is scanned and wherever
 //! linecop runs from.
 
 use crate::common::{linecop, write_config};
 use std::path::Path;
 
-/// A repo whose `src/big.rs` is over the Rust limit unless the override for
-/// `pattern` reaches it.
+/// A repo whose `src/big.rs` is over the default cap unless the group for
+/// `pattern` ignores it.
 fn repo(pattern: &str) -> tempfile::TempDir {
     let dir = tempfile::tempdir().expect("tempdir");
     write_config(
         dir.path(),
-        &format!("limits:\n  Rust: 2\noverrides:\n  - pattern: \"{pattern}\"\n    exclude: true\n"),
+        &format!(
+            "version: 1\ndefault: 2\ngroups:\n  excluded:\n    - path: {pattern:?}\nrules:\n  - where: excluded\n    apply: ignore\n"
+        ),
     );
     std::fs::create_dir(dir.path().join("src")).expect("mkdir");
     std::fs::write(
@@ -133,17 +135,35 @@ fn a_negated_pattern_is_a_config_error() {
         .current_dir(dir.path())
         .assert()
         .code(2)
-        .stderr(predicates::str::contains("!src/big.rs"));
+        .stderr(predicates::str::contains("negation"));
 }
 
-/// An override's caps need no `limits` entry for the file's language: a
-/// Markdown file is held to them under a Rust-only `limits`.
+/// A restriction needs no `default` entry for the file's language: Markdown
+/// files are held to the caps under a config that leaves the base empty.
 #[test]
-fn override_caps_stand_without_a_language_base() {
+fn a_restriction_caps_a_language_with_no_default() {
     let dir = tempfile::tempdir().expect("tempdir");
     write_config(
         dir.path(),
-        "limits:\n  Rust: 500\noverrides:\n  - pattern: \"docs/*.md\"\n    limit: 2\n  - pattern: \"NOTES.md\"\n    max_bytes: 5\n",
+        "\
+version: 1
+default: false
+restrictions:
+  docs:
+    file: 2
+  notes:
+    file: {bytes: 5}
+groups:
+  docs:
+    - path: \"docs/*.md\"
+  notes:
+    - path: NOTES.md
+rules:
+  - where: docs
+    apply: docs
+  - where: notes
+    apply: notes
+",
     );
     std::fs::create_dir(dir.path().join("docs")).expect("mkdir");
     std::fs::write(dir.path().join("docs/guide.md"), "a\nb\nc\n").expect("write");

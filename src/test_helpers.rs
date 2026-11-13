@@ -3,7 +3,6 @@ use std::path::PathBuf;
 use crate::config::Config;
 use crate::counter::FileStats;
 
-#[allow(dead_code)]
 pub fn make_file(path: &str, lang: &str, code: u64, comments: u64, blanks: u64) -> FileStats {
     FileStats {
         path: PathBuf::from(path),

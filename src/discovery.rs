@@ -55,7 +55,7 @@ mod tests {
     fn find_config_in_same_dir() {
         let dir = tempfile::tempdir().expect("tempdir");
         let cfg = dir.path().join(".linecop.yaml");
-        std::fs::write(&cfg, "limits:\n  Rust: 500\n").expect("write");
+        std::fs::write(&cfg, "version: 1\ndefault: 500\n").expect("write");
         let found = find_config(dir.path(), dir.path(), ConfigSearch::Repo);
         assert_eq!(found, Some(cfg));
     }
@@ -66,7 +66,7 @@ mod tests {
         let sub = dir.path().join("a").join("b");
         std::fs::create_dir_all(&sub).expect("mkdir");
         let cfg = dir.path().join(".linecop.yaml");
-        std::fs::write(&cfg, "limits:\n  Rust: 500\n").expect("write");
+        std::fs::write(&cfg, "version: 1\ndefault: 500\n").expect("write");
         let found = find_config(&sub, dir.path(), ConfigSearch::Repo);
         assert_eq!(found, Some(cfg));
     }
@@ -79,7 +79,7 @@ mod tests {
         std::fs::create_dir_all(&child).expect("mkdir");
         // Place config above the stop boundary
         let cfg = dir.path().join(".linecop.yaml");
-        std::fs::write(&cfg, "limits:\n  Rust: 500\n").expect("write");
+        std::fs::write(&cfg, "version: 1\ndefault: 500\n").expect("write");
         // Search from child, stop at parent — should NOT find config in dir
         let found = find_config(&child, &parent, ConfigSearch::Repo);
         assert!(found.is_none());
@@ -99,7 +99,8 @@ mod tests {
         let sub = repo.join("sub");
         std::fs::create_dir_all(&sub).expect("mkdir");
         std::fs::create_dir(repo.join(".git")).expect("mkdir");
-        std::fs::write(dir.path().join(".linecop.yaml"), "limits:\n  Rust: 5\n").expect("write");
+        std::fs::write(dir.path().join(".linecop.yaml"), "version: 1\ndefault: 5\n")
+            .expect("write");
         assert!(find_config(&sub, dir.path(), ConfigSearch::Repo).is_none());
         assert!(find_config(&sub, &sub, ConfigSearch::Root).is_some());
     }
@@ -111,7 +112,7 @@ mod tests {
         std::fs::create_dir_all(&sub).expect("mkdir");
         std::fs::create_dir(dir.path().join(".git")).expect("mkdir");
         let cfg = dir.path().join(".linecop.yaml");
-        std::fs::write(&cfg, "limits:\n  Rust: 5\n").expect("write");
+        std::fs::write(&cfg, "version: 1\ndefault: 5\n").expect("write");
         let found = find_config(&sub, &sub, ConfigSearch::Repo);
         assert_eq!(found, Some(std::fs::canonicalize(cfg).expect("canon")));
     }
@@ -121,7 +122,7 @@ mod tests {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::create_dir(dir.path().join(".config")).expect("mkdir");
         let cfg = dir.path().join(".config/linecop.yaml");
-        std::fs::write(&cfg, "limits:\n  Rust: 5\n").expect("write");
+        std::fs::write(&cfg, "version: 1\ndefault: 5\n").expect("write");
         let found = find_config(dir.path(), dir.path(), ConfigSearch::Repo);
         assert_eq!(found, Some(std::fs::canonicalize(cfg).expect("canon")));
     }
@@ -130,9 +131,13 @@ mod tests {
     fn find_config_prefers_dot_linecop_yaml_in_one_directory() {
         let dir = tempfile::tempdir().expect("tempdir");
         std::fs::create_dir(dir.path().join(".config")).expect("mkdir");
-        std::fs::write(dir.path().join(".config/linecop.yaml"), "limits: {}\n").expect("write");
+        std::fs::write(
+            dir.path().join(".config/linecop.yaml"),
+            "version: 1\ndefault: false\n",
+        )
+        .expect("write");
         let cfg = dir.path().join(".linecop.yaml");
-        std::fs::write(&cfg, "limits: {}\n").expect("write");
+        std::fs::write(&cfg, "version: 1\ndefault: false\n").expect("write");
         let found = find_config(dir.path(), dir.path(), ConfigSearch::Repo);
         assert_eq!(found, Some(std::fs::canonicalize(cfg).expect("canon")));
     }

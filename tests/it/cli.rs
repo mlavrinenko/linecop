@@ -6,7 +6,7 @@ use predicates::prelude::predicate;
 #[test]
 fn no_violations_exits_zero() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let cfg = write_config(dir.path(), "limits:\n  Rust: 500\n");
+    let cfg = write_config(dir.path(), "version: 1\ndefault: 500\n");
 
     let rs_path = dir.path().join("hello.rs");
     std::fs::write(&rs_path, "fn main() {}\n").expect("write");
@@ -23,7 +23,7 @@ fn no_violations_exits_zero() {
 #[test]
 fn quiet_mode_suppresses_output() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let cfg = write_config(dir.path(), "limits:\n  Rust: 500\n");
+    let cfg = write_config(dir.path(), "version: 1\ndefault: 500\n");
 
     linecop()
         .arg(dir.path())
@@ -40,7 +40,7 @@ fn quiet_mode_suppresses_output() {
 #[test]
 fn violation_exits_one() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let cfg = write_config(dir.path(), "limits:\n  Rust: 2\n");
+    let cfg = write_config(dir.path(), "version: 1\ndefault: 2\n");
 
     let rs_path = dir.path().join("big.rs");
     std::fs::write(&rs_path, "fn a() {}\nfn b() {}\nfn c() {}\n").expect("write");
@@ -57,7 +57,7 @@ fn violation_exits_one() {
 #[test]
 fn json_format_outputs_valid_json() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let cfg = write_config(dir.path(), "limits:\n  Rust: 2\n");
+    let cfg = write_config(dir.path(), "version: 1\ndefault: 2\n");
 
     let rs_path = dir.path().join("big.rs");
     std::fs::write(&rs_path, "fn a() {}\nfn b() {}\nfn c() {}\n").expect("write");
@@ -94,7 +94,7 @@ fn missing_explicit_config_exits_two() {
 #[test]
 fn nonexistent_scan_path_exits_two() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let cfg = write_config(dir.path(), "limits:\n  Rust: 500\n");
+    let cfg = write_config(dir.path(), "version: 1\ndefault: 500\n");
 
     linecop()
         .arg("/nonexistent/scan/path")
@@ -127,20 +127,37 @@ fn assert_config_error(config: &str, stderr: &str) {
 
 #[test]
 fn malformed_config_exits_two() {
-    assert_config_error("limits: [Rust: 2\n", "failed to parse config file");
+    assert_config_error("version: 1\ndefault: [2\n", "failed to parse config file");
 }
 
 #[test]
-fn invalid_override_glob_exits_two() {
+fn invalid_group_pattern_exits_two() {
     assert_config_error(
-        "limits:\n  Rust: 2\noverrides:\n  - pattern: \"src/[z-a]\"\n    limit: 1\n",
-        "invalid pattern",
+        "\
+version: 1
+default: 2
+groups:
+  generated:
+    - path: \"src/[z-a]\"
+rules:
+  - where: generated
+    apply: ignore
+",
+        "invalid path",
     );
 }
 
 #[test]
 fn unknown_language_exits_two() {
-    assert_config_error("limits:\n  NotALanguage: 2\n", "unknown language");
+    assert_config_error(
+        "\
+version: 1
+rules:
+  - where: languages.NotALanguage
+    apply: ignore
+",
+        "unknown language",
+    );
 }
 
 // --- Configless mode ---
@@ -183,7 +200,7 @@ fn no_config_warning_suppressed() {
 #[test]
 fn paths_format_outputs_only_paths() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let cfg = write_config(dir.path(), "limits:\n  Rust: 2\n");
+    let cfg = write_config(dir.path(), "version: 1\ndefault: 2\n");
 
     let rs_path = dir.path().join("big.rs");
     std::fs::write(&rs_path, "fn a() {}\nfn b() {}\nfn c() {}\n").expect("write");
@@ -209,7 +226,7 @@ fn paths_format_outputs_only_paths() {
 #[test]
 fn paths_format_no_violations_empty_output() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let cfg = write_config(dir.path(), "limits:\n  Rust: 500\n");
+    let cfg = write_config(dir.path(), "version: 1\ndefault: 500\n");
 
     let rs_path = dir.path().join("hello.rs");
     std::fs::write(&rs_path, "fn main() {}\n").expect("write");
@@ -230,7 +247,7 @@ fn paths_format_no_violations_empty_output() {
 #[test]
 fn baseline_reports_near_limit_files() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let cfg = write_config(dir.path(), "limits:\n  Rust: 5\n");
+    let cfg = write_config(dir.path(), "version: 1\ndefault: 5\n");
 
     let rs_path = dir.path().join("near.rs");
     std::fs::write(&rs_path, "fn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\n").expect("write");
@@ -249,7 +266,7 @@ fn baseline_reports_near_limit_files() {
 #[test]
 fn baseline_default_100_backward_compatible() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let cfg = write_config(dir.path(), "limits:\n  Rust: 5\n");
+    let cfg = write_config(dir.path(), "version: 1\ndefault: 5\n");
 
     let rs_path = dir.path().join("exact.rs");
     std::fs::write(
@@ -271,7 +288,7 @@ fn baseline_default_100_backward_compatible() {
 #[allow(clippy::indexing_slicing)]
 fn baseline_json_includes_baseline_limit() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let cfg = write_config(dir.path(), "limits:\n  Rust: 5\n");
+    let cfg = write_config(dir.path(), "version: 1\ndefault: 5\n");
 
     let rs_path = dir.path().join("near.rs");
     std::fs::write(&rs_path, "fn a() {}\nfn b() {}\nfn c() {}\nfn d() {}\n").expect("write");
@@ -338,7 +355,7 @@ fn write_hidden_probe(dir: &std::path::Path) -> std::path::PathBuf {
 #[test]
 fn hidden_dir_unscanned_by_default() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let cfg = write_config(dir.path(), "limits:\n  Shell: 2\n");
+    let cfg = write_config(dir.path(), "version: 1\ndefault: 2\n");
     write_hidden_probe(dir.path());
 
     linecop()
@@ -353,7 +370,7 @@ fn hidden_dir_unscanned_by_default() {
 #[test]
 fn include_hidden_config_reports_dot_dir_file() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let cfg = write_config(dir.path(), "limits:\n  Shell: 2\ninclude_hidden: true\n");
+    let cfg = write_config(dir.path(), "version: 1\ndefault: 2\nhidden: true\n");
     write_hidden_probe(dir.path());
 
     linecop()
@@ -368,7 +385,7 @@ fn include_hidden_config_reports_dot_dir_file() {
 #[test]
 fn hidden_flag_reports_dot_dir_file() {
     let dir = tempfile::tempdir().expect("tempdir");
-    let cfg = write_config(dir.path(), "limits:\n  Shell: 2\n");
+    let cfg = write_config(dir.path(), "version: 1\ndefault: 2\n");
     write_hidden_probe(dir.path());
 
     linecop()
@@ -388,7 +405,19 @@ fn file_under_line_limit_but_over_max_bytes_fails() {
     let dir = tempfile::tempdir().expect("tempdir");
     let cfg = write_config(
         dir.path(),
-        "limits:\n  Markdown: 200\noverrides:\n  - pattern: \"**/ESSAY.md\"\n    max_bytes: 100\n",
+        "\
+version: 1
+default: false
+restrictions:
+  essay:
+    file: {bytes: 100}
+groups:
+  essay:
+    - path: ESSAY.md
+rules:
+  - where: essay
+    apply: essay
+",
     );
 
     // Two lines, one of them a paragraph that grew into an essay.
@@ -408,15 +437,20 @@ fn file_under_line_limit_but_over_max_bytes_fails() {
         )));
 }
 
-// --- Language keys ---
+// --- Language selectors ---
 
-/// A `limits` key caps its language under any spelling tokei parses: tokei
-/// names the shebang-only hook `BASH`, and `Bash` and `bash` reach it too.
+/// A `language` selector caps its language under any spelling tokei parses:
+/// tokei names the shebang-only hook `BASH`, and `Bash` and `bash` reach it too.
 #[test]
-fn limits_key_caps_its_language_in_any_case() {
+fn a_language_selector_accepts_any_spelling_tokei_parses() {
     for key in ["Bash", "bash", "BASH"] {
         let dir = tempfile::tempdir().expect("tempdir");
-        write_config(dir.path(), &format!("limits:\n  {key}: 1\n"));
+        write_config(
+            dir.path(),
+            &format!(
+                "version: 1\ndefault: false\nrestrictions:\n  shell:\n    file: 1\ngroups:\n  shell:\n    - language: {key}\nrules:\n  - where: shell\n    apply: shell\n"
+            ),
+        );
         std::fs::write(
             dir.path().join("pre-commit"),
             "#!/usr/bin/env bash\necho hi\n",
@@ -429,16 +463,4 @@ fn limits_key_caps_its_language_in_any_case() {
             .code(1)
             .stdout(predicate::str::contains("pre-commit: 2 lines (limit: 1"));
     }
-}
-
-#[test]
-fn limits_keys_naming_one_language_twice_are_refused() {
-    let dir = tempfile::tempdir().expect("tempdir");
-    write_config(dir.path(), "limits:\n  Bash: 1\n  BASH: 2\n");
-
-    linecop()
-        .current_dir(dir.path())
-        .assert()
-        .code(2)
-        .stderr(predicate::str::contains("BASH"));
 }

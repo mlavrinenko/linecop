@@ -8,6 +8,13 @@ use crate::counter::FileStats;
 mod comment_blocks;
 mod comments;
 
+#[cfg(test)]
+mod blocks_tests;
+#[cfg(test)]
+mod comments_tests;
+#[cfg(test)]
+mod tests;
+
 use comment_blocks::block_gauges;
 use comments::comment_gauges;
 

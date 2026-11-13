@@ -3,9 +3,8 @@ use std::path::Path;
 use anyhow::{Result, bail};
 
 const STARTER_CONFIG: &str = "\
-limits:
-  Rust: 500
-  Markdown: 200
+version: 1
+default: 500
 ";
 
 fn default_schema_url() -> String {
@@ -61,8 +60,8 @@ mod tests {
         let contents = std::fs::read_to_string(dir.path().join(".linecop.yaml")).expect("read");
         assert!(contents.starts_with("# yaml-language-server: $schema=https://"));
         assert!(contents.contains(env!("CARGO_PKG_VERSION")));
-        assert!(contents.contains("limits:"));
-        assert!(contents.contains("Rust: 500"));
+        assert!(contents.contains("version: 1"));
+        assert!(contents.contains("default: 500"));
     }
 
     #[test]
@@ -82,7 +81,7 @@ mod tests {
 
         let contents = std::fs::read_to_string(dir.path().join(".linecop.yaml")).expect("read");
         assert!(!contents.contains("yaml-language-server"));
-        assert!(contents.starts_with("limits:"));
+        assert!(contents.starts_with("version: 1"));
     }
 
     #[test]
