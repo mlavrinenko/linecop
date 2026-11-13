@@ -45,7 +45,10 @@ repository). Read it before writing, not after the gate trips.
   gauge per block, lines and bytes) or `comment-lines` (one per file, lines
   only), an optional case-sensitive `contains`, `gap` for blocks, and a required
   `message`; a cap, `default` or rule names it like a built-in. Built-in scopes
-  tune `gap` and `message`.
+  tune `gap` and `message`. A cap's own `message` wins over the scope's, which
+  wins over the built-in sentence; a later rule that changes a cap does not
+  inherit the broader message. `scopes.file.message` is the file cap's
+  fallback, and `file` takes only that key.
 - `root`: the tree the config describes, as a path from the config's own
   directory (default: that directory). Patterns read from it, and a bare
   `linecop` scans it. A config in `.config/` sets `root: ..`.

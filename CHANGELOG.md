@@ -23,6 +23,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   like a built-in; an unknown name is a config error. `contains` filters comment
   nodes before gap merging, and a `comment-lines` scope counts matching lines
   per file and takes lines only
+- Cap messages. Every cap takes a one-line `message`, printed once per measure
+  per file on over and near rows. The cap's message wins over
+  `scopes.<measure>.message`, which wins over the built-in sentence; a later
+  rule that changes a cap drops an unset message instead of inheriting the
+  broader one, and `scopes.file.message` is the file cap's fallback
 
 ### Changed
 

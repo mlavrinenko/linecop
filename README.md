@@ -66,12 +66,11 @@ linecop schema > linecop-schema.json  # JSON Schema for editors
 ```
 
 JSON output is one object per violating file with `path` and `language`, plus
-`lines`, `limit` and `baseline-limit` when a file line cap applies, and `bytes`,
-`max_bytes` and `baseline-max-bytes` when a byte cap applies. A scope-only
-breach has none of those file fields. Its `scopes` array lists each breaching
-scope with `scope`, `start`/`end` (1-based, inclusive; blocks only), `count`, `limit`,
-`baseline-limit`, `bytes`, `max_bytes`, `baseline-max-bytes` and `message`,
-each when it applies.
+`lines`, `limit` and `baseline-limit` for a file line cap, and `bytes`,
+`max_bytes` and `baseline-max-bytes` for a byte cap. A scope-only breach has
+none of those. Its `scopes` array lists each breaching scope with `scope`,
+`start`/`end` (1-based, blocks only), `count`, `limit`, `baseline-limit`, `bytes`,
+`max_bytes`, `baseline-max-bytes` and `message`, each when it applies.
 
 ## Configuration
 
@@ -88,7 +87,7 @@ limits:
     comment: 12                # one comment block
     comments: 40               # comment lines in the file
   Markdown:
-    file: { lines: 200, bytes: 14000 }
+    file: { lines: 200, bytes: 14000, message: split the guide }
 
 scopes:
   comment: { gap: 0, message: split that comment }  # 0 splits at a blank line
@@ -108,24 +107,28 @@ include_hidden: false          # scan .just/scripts, .github/scripts, ...
 ```
 
 Language names follow [tokei](https://github.com/XAMPPRocky/tokei#supported-languages)
-in any case, so `Bash` caps what tokei calls `BASH`; naming one language twice
-is an error. tokei goes by file name, extension, then shebang: a hook with no
-extension and `#!/usr/bin/env bash` counts as `BASH`.
+in any case, so `Bash` caps what tokei calls `BASH`, and naming one language
+twice is an error. tokei goes by file name, extension, then shebang, so a hook
+with `#!/usr/bin/env bash` counts as `BASH`.
 
 A scalar `limits` value is the `file` line cap; a map caps each scope: `file`
-the whole file, `comment` one comment block, `comments` every comment line in
-it. A cap is a line count or `{ lines, bytes }`; a breach is either metric over.
-`comments` takes lines only, and a `comment` byte cap measures comment text
-itself (delimiters in, code out).
+the whole file, `comment` one block, `comments` every comment line in it. A cap
+is a line count or `{ lines, bytes }`, and either metric can breach. `comments`
+takes lines only; a `comment` byte cap measures comment text (delimiters in, code out).
+
+A cap may also carry a one-line `message`, printed once per measure per file on
+over and near rows. The cap's message wins, then `scopes.<measure>.message`,
+then the built-in sentence. A later rule that changes a cap owns its message, so
+an omitted one falls back to the scope, never to the broader cap.
+`scopes.file.message` is the file cap's fallback, and `file` takes only that key.
 
 `comment` and `comments` exist without a `scopes` key; `scopes` tunes them.
 `gap` allows that many blank lines inside one block (default `any`, `0` splits
-at a blank line), and `message` is reported with a breach. A block breach names
-its range: `--- src/lib.rs:40-52: comment 13 lines (limit: 12, +1 over; split
-that comment)`. `comment` needs a language in the comment-cap table, so `JSON`
-and `Markdown` are rejected at load (exit `2`); `comments` rejects a literate
-language, as tokei counts its prose as comments. An override reaching either
-fails the same way at check time (exit `2`).
+at a blank line). A block breach names its range: `--- src/lib.rs:40-52: comment
+13 lines (limit: 12, +1 over; split that comment)`. `comment` needs a language
+in the comment-cap table, so `JSON` and `Markdown` fail at load (exit `2`);
+`comments` rejects a literate language, as tokei counts its prose as comments.
+An override reaching either fails the same way at check time.
 
 `scopes.<name>` defines a custom measure: `select: comment-block` (one gauge
 per block, lines and bytes) or `select: comment-lines` (one per file, lines
@@ -178,12 +181,10 @@ overrides:
     exclude: true
 ```
 
-A bare `linecop` finds it there and judges as a top-level `.linecop.yaml` would.
-Under `-c` it reads the same, so it needs `root: ..` either way.
+A bare `linecop` and `-c` both read it the same, so it needs `root: ..` either way.
 
-Dot-prefixed paths are skipped unless `include_hidden: true` (or `--hidden`) is
-set. With it on, `.git`, `.hg`, `.svn` and `.jj` stay out, and gitignored paths
-are still ignored, so a hidden build directory gets limits without repo metadata.
+Dot-prefixed paths are skipped unless `include_hidden: true` or `--hidden` is
+set; then VCS metadata and gitignored paths still stay out.
 
 ## Agent skill
 
