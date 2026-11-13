@@ -3,7 +3,7 @@
 use anyhow::{Result, bail};
 use tokei::LanguageType;
 
-use crate::config::{Cap, Config};
+use crate::config::EffectiveCaps;
 use crate::counter::FileStats;
 
 use super::{Gauge, ScopeGauge};
@@ -14,14 +14,13 @@ use super::{Gauge, ScopeGauge};
 /// is what tokei counts as comments.
 pub(super) fn comment_gauges(
     file: &FileStats,
-    cap: Option<&Cap>,
-    config: &Config,
+    caps: &EffectiveCaps,
     baseline: u8,
 ) -> Result<Vec<ScopeGauge>> {
-    let Some(cap) = cap.filter(|cap| !cap.is_empty()) else {
+    let Some(effective) = caps.get("comment-lines") else {
         return Ok(Vec::new());
     };
-    let Some(scope) = config.scope("comment-lines") else {
+    let Some(cap) = effective.cap().filter(|cap| !cap.is_empty()) else {
         return Ok(Vec::new());
     };
     if is_literate(&file.language) {
@@ -47,7 +46,7 @@ pub(super) fn comment_gauges(
     }
     Ok(vec![ScopeGauge {
         scope: "comment-lines".to_owned(),
-        message: scope.message,
+        message: effective.message().unwrap_or_default().to_owned(),
         start: None,
         end: None,
         lines: Some(gauge),

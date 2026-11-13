@@ -8,6 +8,7 @@ use super::{
 };
 
 mod rejections;
+mod resolve;
 
 fn parse(yaml: &str) -> Config {
     serde_yml::from_str(yaml).expect("parse")
@@ -312,15 +313,6 @@ scopes:
     select: comment-lines
 ";
     load_yaml(yaml).expect("a custom scope is a valid cap-set key");
-}
-
-#[test]
-fn default_is_the_base_caps() {
-    let config = parse("version: 1\ndefault: 300\n");
-    assert_eq!(
-        config.base_caps().get("file"),
-        Some(&CapValue::Limited(Cap::lines(300)))
-    );
 }
 
 #[test]

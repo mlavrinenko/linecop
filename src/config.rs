@@ -9,6 +9,7 @@ use serde::{Deserialize, Serialize};
 mod cap;
 mod expr;
 mod group;
+mod resolve;
 mod restriction;
 mod rule;
 mod scope;
@@ -17,6 +18,7 @@ mod tests;
 
 pub use cap::{Cap, CapSet, CapValue};
 pub use group::{CompiledGroup, Group, Selector};
+pub use resolve::{CapSource, EffectiveCap, EffectiveCaps, Resolution, Resolver};
 pub use restriction::Restriction;
 pub use rule::{Apply, Rule};
 pub use scope::{Gap, ResolvedScope, Scope, Select};
@@ -95,12 +97,6 @@ impl Config {
             base_dir: None,
         }
     }
-
-    /// The cap set every file starts from before any rule applies.
-    #[must_use]
-    pub fn base_caps(&self) -> &CapSet {
-        &self.default
-    }
 }
 
 /// Loads and validates a config from the given YAML file.
@@ -145,7 +141,7 @@ pub fn validate(config: &Config) -> Result<()> {
     restriction::validate_cap_set(config, &config.default, "default")?;
     restriction::validate_restrictions(config)?;
     group::validate(&config.groups)?;
-    rule::validate(&config.rules)?;
+    rule::validate(config)?;
     expr::validate(config)
 }
 

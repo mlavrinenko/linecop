@@ -2,6 +2,7 @@ mod cli;
 mod comment_totals;
 mod comments;
 mod common;
+mod config_apply;
 mod config_discovery;
 mod config_root;
 mod config_rules;

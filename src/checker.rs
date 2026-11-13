@@ -2,7 +2,7 @@ use std::path::PathBuf;
 
 use anyhow::Result;
 
-use crate::config::{CapValue, Config, Count};
+use crate::config::{Count, Resolution, Resolver};
 use crate::counter::FileStats;
 
 mod comment_blocks;
@@ -98,26 +98,25 @@ fn select_count(file: &FileStats, count: Count) -> u64 {
     }
 }
 
-/// Checks all files against the default caps, with `baseline` scaling every cap.
-/// Rules and restrictions resolve in a later step.
+/// Checks all files against their resolved caps, with `baseline` scaling every cap.
 /// # Errors
 /// Fails when a cap reaches a language its scope cannot measure.
-pub fn check(files: &[FileStats], config: &Config, baseline: u8) -> Result<Vec<Violation>> {
-    let caps = config.base_caps();
-    let file_cap = caps.get("file").and_then(CapValue::cap);
-    let comment_block = caps.get("comment-block").and_then(CapValue::cap);
-    let comment_lines = caps.get("comment-lines").and_then(CapValue::cap);
-
+pub fn check(files: &[FileStats], resolver: &Resolver<'_>, baseline: u8) -> Result<Vec<Violation>> {
+    let count = resolver.count();
     let mut violations = Vec::new();
     for file in files {
+        let Resolution::Capped(caps) = resolver.resolve(&file.path, &file.language) else {
+            continue;
+        };
+        let file_cap = caps.cap("file");
         let lines = file_cap
             .and_then(|cap| cap.lines)
-            .map(|limit| Gauge::new(select_count(file, config.count), limit, baseline));
+            .map(|limit| Gauge::new(select_count(file, count), limit, baseline));
         let bytes = file_cap
             .and_then(|cap| cap.bytes)
             .map(|limit| Gauge::new(file.bytes, limit, baseline));
-        let mut scopes = comment_gauges(file, comment_lines, config, baseline)?;
-        scopes.extend(block_gauges(file, comment_block, config, baseline)?);
+        let mut scopes = comment_gauges(file, &caps, baseline)?;
+        scopes.extend(block_gauges(file, &caps, baseline)?);
         if lines.iter().chain(&bytes).any(|gauge| gauge.breached)
             || scopes.iter().any(ScopeGauge::breached)
         {

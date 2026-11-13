@@ -48,7 +48,7 @@ pub(super) fn validate_restrictions(config: &Config) -> Result<()> {
             bail!("`ignore` is a rule action, not a restriction name");
         }
         if caps.is_empty() {
-            bail!("restriction {name:?} sets no cap");
+            bail!("restriction {name:?} sets no cap; a restriction is a cap set, never `false`");
         }
         validate_cap_set(config, caps, &format!("restriction {name:?}"))?;
     }

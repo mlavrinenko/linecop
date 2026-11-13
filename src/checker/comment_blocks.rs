@@ -3,7 +3,7 @@
 use anyhow::{Context as _, Result};
 
 use crate::comment::extract;
-use crate::config::{Cap, Config, Gap, ResolvedScope};
+use crate::config::{Cap, EffectiveCaps, Gap};
 use crate::counter::FileStats;
 
 use super::{Gauge, ScopeGauge};
@@ -13,14 +13,16 @@ use super::{Gauge, ScopeGauge};
 /// Reports a block when either metric reaches the cap.
 pub(super) fn block_gauges(
     file: &FileStats,
-    cap: Option<&Cap>,
-    config: &Config,
+    caps: &EffectiveCaps,
     baseline: u8,
 ) -> Result<Vec<ScopeGauge>> {
-    let Some(cap) = cap.filter(|cap| !cap.is_empty()) else {
+    let Some(effective) = caps.get("comment-block") else {
         return Ok(Vec::new());
     };
-    let Some(scope) = config.scope("comment-block") else {
+    let Some(cap) = effective.cap().filter(|cap| !cap.is_empty()) else {
+        return Ok(Vec::new());
+    };
+    let Some(scope) = effective.scope.as_ref() else {
         return Ok(Vec::new());
     };
     let gap = scope.gap.unwrap_or(Gap::Any);
@@ -32,10 +34,11 @@ pub(super) fn block_gauges(
     })?;
 
     let mut gauges = Vec::new();
+    let message = effective.message().unwrap_or_default();
     for block in blocks {
         push(
             &mut gauges,
-            &scope,
+            message,
             cap,
             baseline,
             (block.lines, block.bytes, Some(block.start), Some(block.end)),
@@ -47,7 +50,7 @@ pub(super) fn block_gauges(
 /// Pushes one gauge when either metric reaches its threshold.
 fn push(
     gauges: &mut Vec<ScopeGauge>,
-    scope: &ResolvedScope,
+    message: &str,
     cap: &Cap,
     baseline: u8,
     (count_lines, count_bytes, start, end): (u64, u64, Option<u64>, Option<u64>),
@@ -63,7 +66,7 @@ fn push(
     }
     gauges.push(ScopeGauge {
         scope: "comment-block".to_owned(),
-        message: scope.message.clone(),
+        message: message.to_owned(),
         start,
         end,
         lines,

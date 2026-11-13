@@ -5,9 +5,11 @@
   kind: "feat",
   difficulty: 5,
   tags: ("config", "stateless"),
-  status: proposed(2026, 11, 13),
+  status: done(2026, 11, 14),
   links: parent("rework-config-around-groups-restrictions-and-rules.typ")
-    + depends-on("replace-the-config-shape-with-groups-restrictions-and-rules.typ")
+    + depends-on(
+      "replace-the-config-shape-with-groups-restrictions-and-rules.typ",
+    )
     + depends-on("evaluate-config-selectors-with-evalexpr.typ"),
 )
 

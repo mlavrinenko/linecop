@@ -5,6 +5,8 @@ use std::collections::BTreeSet;
 use std::fmt;
 
 use anyhow::{Result, bail};
+
+use super::Config;
 use schemars::{JsonSchema, Schema, SchemaGenerator};
 use serde::de::{self, SeqAccess, Visitor};
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
@@ -114,13 +116,13 @@ impl JsonSchema for Apply {
     }
 }
 
-/// Validates the structural shape of every rule.
+/// Validates every rule's shape and names.
 ///
 /// # Errors
 /// Fails on an empty `where`, an empty restriction name, an empty or repeated
-/// `apply` array, or `ignore` inside an array.
-pub(super) fn validate(rules: &[Rule]) -> Result<()> {
-    for (idx, rule) in rules.iter().enumerate() {
+/// `apply` array, `ignore` inside an array, or an unknown restriction.
+pub(super) fn validate(config: &Config) -> Result<()> {
+    for (idx, rule) in config.rules.iter().enumerate() {
         let location = format!("rule #{}", idx + 1);
         if rule.r#where.trim().is_empty() {
             bail!("{location}: `where` is empty");
@@ -131,6 +133,10 @@ pub(super) fn validate(rules: &[Rule]) -> Result<()> {
                 if name.trim().is_empty() {
                     bail!("{location}: `apply` names an empty restriction");
                 }
+                if name == "ignore" {
+                    bail!("{location}: `ignore` is a rule action, not a restriction name");
+                }
+                check_known(config, &location, name)?;
             }
             Apply::Restrictions(names) => {
                 if names.is_empty() {
@@ -148,8 +154,18 @@ pub(super) fn validate(rules: &[Rule]) -> Result<()> {
                         bail!("{location}: `apply` names {name:?} twice");
                     }
                 }
+                for name in names {
+                    check_known(config, &location, name)?;
+                }
             }
         }
+    }
+    Ok(())
+}
+
+fn check_known(config: &Config, location: &str, name: &str) -> Result<()> {
+    if !config.restrictions.contains_key(name) {
+        bail!("{location}: unknown restriction {name:?}");
     }
     Ok(())
 }
