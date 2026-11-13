@@ -10,5 +10,6 @@ mod config_rules;
 mod config_scopes;
 mod config_selectors;
 mod group_paths;
+mod messages;
 mod skill_fixture;
 mod subcommands;

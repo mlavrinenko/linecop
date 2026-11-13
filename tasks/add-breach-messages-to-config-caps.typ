@@ -3,7 +3,7 @@
 #show: task.with(
   title: "Add breach messages to config caps",
   kind: "feat",
-  status: proposed(2026, 11, 13),
+  status: wip(2026, 11, 14),
   difficulty: 4,
   tags: ("report", "stateless"),
   links: parent("rework-config-around-groups-restrictions-and-rules.typ")
