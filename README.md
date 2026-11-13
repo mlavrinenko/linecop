@@ -27,6 +27,7 @@ linecop             # scan current directory
 ```bash
 linecop [PATH] [OPTIONS]
 linecop [PATH] <COMMAND>
+linecop explain <FILE> [OPTIONS]
 ```
 
 **Options:**
@@ -48,6 +49,19 @@ linecop [PATH] <COMMAND>
 | `--no-config-warning` | Suppress the warning when no config file is found |
 
 `init` writes a starter config, and `schema` prints the JSON Schema.
+
+`explain` prints the count mode, the `default`, each matching rule with the
+restriction it applies and the group selector that matched, then the final caps.
+Ignored and capless files say so; a missing or unscannable path exits `2`.
+
+```text
+src/generated/big.rs  Rust
+  count: total
+  default: file.lines = 500
+  rule 2: where languages.Rust && generated -> hardcore
+    matched generated: path "src/generated_*.rs"
+  effective: file.lines = 100
+```
 
 `--limit` and `--ignore` append rules after the config's; a bare `--limit`
 lands before named ones whatever the flag order, and a config `ignore` still
@@ -74,12 +88,11 @@ linecop --hidden                      # include dot-directories
 linecop schema > linecop-schema.json  # JSON Schema for editors
 ```
 
-`--top` ranks capped files by worst gauge ratio, overage and path, then prints
-one row each. `---` marks over the limit, `~~~` at or above the baseline, no
-mark below. It rejects `--format paths`; `--baseline` alone sets the exit code.
+`--top` ranks capped files by worst gauge ratio, overage and path, one row
+each. `---` marks over the limit and `~~~` near it; `--baseline` sets the exit
+code, and `--format paths` is rejected.
 
-JSON output carries `path`, `language`, each file gauge with its limit and
-baseline, the `scopes` array, and a `status` on the file and each scope.
+JSON output carries `path`, `language`, each file gauge with its limit and baseline, the `scopes` array, and a `status` on the file and each scope.
 
 ## Library
 
@@ -121,27 +134,17 @@ exclude_dirs: [target]
 include_hidden: false          # scan .just/scripts, .github/scripts, ...
 ```
 
-Language names follow [tokei](https://github.com/XAMPPRocky/tokei#supported-languages)
-in any case, so `Bash` caps `BASH`, and naming one twice is an error. Name,
-extension, then shebang decides, so a bash hook counts as `BASH`.
+Language names follow [tokei](https://github.com/XAMPPRocky/tokei#supported-languages) in any case, so `Bash` caps `BASH` and naming one twice is an error. Name, extension, then shebang decides, so a bash hook counts as `BASH`.
 
 A scalar `limits` value caps `file`; a map caps `file`, `comment` (one block)
 and `comments` (every comment line). Caps are lines or `{ lines, bytes }`.
 
-A cap may carry a one-line `message`, printed once per measure per file on over
-and near rows. The cap's message wins, then `scopes.<measure>.message`, then the
-built-in sentence; `scopes.file.message` is the file cap's fallback.
+A cap's one-line `message` prints once per measure per file on over and near rows; the cap wins, then `scopes.<measure>.message`, then the built-in sentence, and `scopes.file.message` is the file cap's fallback.
 
-`comment` and `comments` exist without a `scopes` key; `scopes` tunes them.
-`gap` allows blank lines inside one block (default `any`, `0` splits at a blank
-line), and a block breach names its range: `--- src/lib.rs:40-52: comment 13
-lines (limit: 12, +1 over; split that comment)`. `comment` needs a language in
-the comment-cap table (`JSON` and `Markdown` fail) and `comments` rejects a
-literate language; both exit `2`.
+`comment` and `comments` exist without a `scopes` key, and `scopes` tunes them. `gap` allows blank lines inside one block (default `any`, `0` splits at a blank line), and a block breach names its range, e.g. `--- src/lib.rs:40-52: comment 13 lines (limit: 12, +1 over; split that comment)`.
+`comment` needs a language in the comment-cap table (`JSON` and `Markdown` fail); `comments` rejects a literate language; both exit `2`.
 
-`scopes.<name>` defines a custom measure with `select: comment-block` (one gauge
-per block) or `comment-lines` (one per file), an optional case-sensitive
-`contains`, `gap` for blocks and a required `message`; an unknown name is an error.
+`scopes.<name>` defines a custom measure with `select: comment-block` (one gauge per block) or `comment-lines` (one per file), an optional case-sensitive `contains`, `gap` for blocks and a required `message`; an unknown name is an error.
 
 ```yaml
 scopes:
@@ -149,8 +152,7 @@ scopes:
   todo_total: { select: comment-lines, contains: TODO, message: too many TODOs }
 ```
 
-`count_mode` governs only the file gauge; `comments` counts the full-line
-comments tokei sees, so trailing snippets and code-sharing block lines stay out.
+`count_mode` governs only the file gauge; `comments` counts the full-line comments tokei sees, so trailing snippets and code-sharing block lines stay out.
 
 An override pattern is a `.gitignore` line read from `root`, so it matches wherever you scan:
 
@@ -164,32 +166,26 @@ An override pattern is a `.gitignore` line read from `root`, so it matches where
 
 The first match wins; `!` negation is not supported, so order the overrides.
 
-An override sets `file`, `comment` or `comments`; `limit` and `max_bytes` alias
-`file.lines` and `file.bytes`, and setting both spellings is an error. Unset fields keep the language's cap.
+An override sets `file`, `comment` or `comments`; `limit` and `max_bytes` alias `file.lines` and `file.bytes`, setting both spellings is an error, and unset fields keep the language's cap.
 
-A line limit does not bound paragraphs, so `file.bytes` caps size too:
-`CONTRIBUTING.md: 31204 bytes (max_bytes: 14000, +17204 over)`.
+A line limit does not bound paragraphs, so `file.bytes` caps size too: `CONTRIBUTING.md: 31204 bytes (max_bytes: 14000, +17204 over)`.
 
 ### Config in `.config/`
 
-Keep tool configs in `.config/`? Point `root` at the repo with a path from the config's directory; override patterns and a bare `linecop` follow it.
+Point `root` at the repo, a path from the config's directory; override patterns and a bare `linecop` follow it.
 
 ```yaml
 # .config/linecop.yaml
-root: ..  # the repo, one level up
-limits:
-  Markdown: 200
-overrides:
-  - pattern: "CHANGELOG.md"  # from root, reaches ./CHANGELOG.md
-    exclude: true
+root: ..
+limits: { Markdown: 200 }
+overrides: [{ pattern: "CHANGELOG.md", exclude: true }]
 ```
 
-Dot-prefixed paths need `include_hidden: true` or `--hidden`; VCS and gitignored paths still stay out.
+Dot-prefixed paths need `include_hidden: true` or `--hidden`; VCS and gitignored paths stay out.
 
 ## Agent skill
 
-[`skills/linecop`](skills/linecop/SKILL.md) teaches an agent to check headroom
-with `--baseline` before growing a file; link it into its skills directory.
+[`skills/linecop`](skills/linecop/SKILL.md) teaches an agent to check headroom with `--baseline` before growing a file.
 
 ## Contributing
 

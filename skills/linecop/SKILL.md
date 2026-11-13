@@ -41,6 +41,11 @@ is not yours to fix in passing; name it and move on.
 the scanned path to the repository root (the working directory outside a
 repository). Read it before writing, not after the gate trips.
 
+`linecop explain FILE` prints the count mode, the `default`, every matching
+rule with the group selector that matched and the caps it applied, and the
+effective caps. Reach for it when a file's limit is not the one you expected;
+an ignored file names the rule that stopped it.
+
 - `limits`: per language, by tokei name (`Rust`, `Markdown`, `Python`). A
   scalar is the `file` line cap; a map names `file`, `comment` (one block) and
   `comments` (all comment lines, lines only). A cap is a line count or
