@@ -68,33 +68,50 @@ pub fn require(language: &str, scope: &str) -> Result<SupportLang> {
     })
 }
 
-/// Extracts merged comment blocks, naming `scope` in errors.
+/// Extracts merged blocks, naming `scope` in errors; `contains` filters nodes.
 ///
 /// # Errors
-/// Fails when the language has no grammar, or the file is unreadable or unparsable.
-pub fn extract(path: &Path, language: &str, scope: &str, gap: Gap) -> Result<Vec<CommentBlock>> {
+/// Fails without a grammar, or when the file is unreadable or unparsable.
+pub fn extract(
+    path: &Path,
+    language: &str,
+    scope: &str,
+    gap: Gap,
+    contains: Option<&str>,
+) -> Result<Vec<CommentBlock>> {
     let grammar = require(language, scope)?;
     let source =
         fs::read_to_string(path).with_context(|| format!("failed to read {}", path.display()))?;
-    extract_from_source(&source, grammar, gap)
+    extract_from_source(&source, grammar, gap, contains)
         .with_context(|| format!("failed to parse comments in {}", path.display()))
 }
 
-fn extract_from_source(source: &str, grammar: SupportLang, gap: Gap) -> Result<Vec<CommentBlock>> {
+fn extract_from_source(
+    source: &str,
+    grammar: SupportLang,
+    gap: Gap,
+    contains: Option<&str>,
+) -> Result<Vec<CommentBlock>> {
     let source = source.strip_prefix('\u{feff}').unwrap_or(source);
     let doc = StrDoc::try_new(source, grammar).map_err(|err| anyhow!("{err}"))?;
     let root = ast_grep_core::AstGrep::doc(doc);
-    let ranges = merge_overlaps(collect_comments(&root.root()));
+    let ranges = merge_overlaps(collect_comments(&root.root(), contains));
     Ok(build_blocks(source, &ranges, gap))
 }
 
-/// Collects the outermost comment node ranges, leaving nested ones out.
-fn collect_comments(root: &Node<'_, StrDoc<SupportLang>>) -> Vec<Range<usize>> {
+/// Collects the outermost comment node ranges, leaving nested ones out and
+/// dropping nodes that do not hold `contains` when it is set.
+fn collect_comments(
+    root: &Node<'_, StrDoc<SupportLang>>,
+    contains: Option<&str>,
+) -> Vec<Range<usize>> {
     let mut ranges = Vec::new();
     let mut work = vec![root.clone()];
     while let Some(node) = work.pop() {
         if node.kind().contains("comment") {
-            ranges.push(node.range());
+            if contains.is_none_or(|needle| node.text().contains(needle)) {
+                ranges.push(node.range());
+            }
             continue;
         }
         work.extend(node.children());

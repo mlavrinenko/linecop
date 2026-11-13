@@ -3,7 +3,7 @@
 #show: task.with(
   title: "Let config define custom scopes",
   kind: "feat",
-  status: proposed(2026, 11, 12),
+  status: wip(2026, 11, 14),
   difficulty: 4,
   tags: ("config", "stateless"),
   links: parent("rework-config-around-groups-restrictions-and-rules.typ")

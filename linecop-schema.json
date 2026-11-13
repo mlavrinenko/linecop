@@ -235,6 +235,14 @@
       "description": "A `scopes` entry: an unset key keeps the built-in scope's value.",
       "type": "object",
       "properties": {
+        "contains": {
+          "description": "Count only comment nodes whose text contains this literal substring.",
+          "type": [
+            "string",
+            "null"
+          ],
+          "default": null
+        },
         "gap": {
           "description": "Blank lines allowed between merged comment nodes. Block scopes only.",
           "anyOf": [
@@ -258,7 +266,7 @@
           "default": null
         },
         "message": {
-          "description": "Message reported when the scope breaches.",
+          "description": "Message reported when the scope breaches; required for a custom scope.",
           "type": [
             "string",
             "null"

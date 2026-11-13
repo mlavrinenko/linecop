@@ -108,10 +108,13 @@ pub struct Scope {
     /// What to select; required for a custom scope.
     #[serde(default)]
     pub select: Option<Select>,
+    /// Count only comment nodes whose text contains this literal substring.
+    #[serde(default)]
+    pub contains: Option<String>,
     /// Blank lines allowed between merged comment nodes. Block scopes only.
     #[serde(default)]
     pub gap: Option<Gap>,
-    /// Message reported when the scope breaches.
+    /// Message reported when the scope breaches; required for a custom scope.
     #[serde(default)]
     pub message: Option<String>,
 }
@@ -121,6 +124,8 @@ pub struct Scope {
 pub struct ResolvedScope {
     /// What the scope selects.
     pub select: Select,
+    /// A literal substring a comment node must contain to count, if any.
+    pub contains: Option<String>,
     /// Blank lines allowed between merged comment nodes, for block scopes.
     pub gap: Option<Gap>,
     /// Message reported when the scope breaches.
@@ -134,11 +139,13 @@ impl ResolvedScope {
         match name {
             "comment-block" => Some(Self {
                 select: Select::CommentBlock,
+                contains: None,
                 gap: Some(Gap::Any),
                 message: default_message(Select::CommentBlock).to_owned(),
             }),
             "comment-lines" => Some(Self {
                 select: Select::CommentLines,
+                contains: None,
                 gap: None,
                 message: default_message(Select::CommentLines).to_owned(),
             }),
@@ -157,6 +164,7 @@ impl ResolvedScope {
             .unwrap_or_else(|| default_message(select).to_owned());
         Some(Self {
             select,
+            contains: over.contains.clone(),
             gap,
             message,
         })
@@ -166,12 +174,16 @@ impl ResolvedScope {
     #[must_use]
     pub(crate) fn customized(self, over: Option<&Scope>) -> Self {
         let select = over.and_then(|scope| scope.select).unwrap_or(self.select);
+        let contains = over
+            .and_then(|scope| scope.contains.clone())
+            .or(self.contains);
         let gap = block_gap(select, over.and_then(|scope| scope.gap), self.gap);
         let message = over
             .and_then(|scope| scope.message.clone())
             .unwrap_or(self.message);
         Self {
             select,
+            contains,
             gap,
             message,
         }

@@ -289,16 +289,20 @@ scopes:
     message: too many TODOs
   todo_total:
     select: comment-lines
+    contains: TODO
+    message: too many TODOs
 ";
     let config = parse(yaml);
     validate(&config).expect("valid");
     let todo = config.scope("todo").expect("todo");
     assert_eq!(todo.select, Select::CommentBlock);
     assert_eq!(todo.gap, Some(Gap::Max(0)));
+    assert!(todo.contains.is_none());
     let total = config.scope("todo_total").expect("todo_total");
     assert_eq!(total.select, Select::CommentLines);
     assert_eq!(total.gap, None);
-    assert!(!total.message.is_empty(), "a custom scope gets a default");
+    assert_eq!(total.contains.as_deref(), Some("TODO"));
+    assert_eq!(total.message, "too many TODOs");
 }
 
 #[test]
@@ -311,6 +315,7 @@ default:
 scopes:
   todo:
     select: comment-lines
+    message: too many TODOs
 ";
     load_yaml(yaml).expect("a custom scope is a valid cap-set key");
 }

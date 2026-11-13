@@ -1,17 +1,18 @@
-//! The `comment-lines` select: one per-file gauge from tokei's comment count.
+//! The `comment-lines` select: one per-file gauge from tokei's comment count,
+//! or from the comment nodes matching a scope's `contains`.
 
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 use tokei::LanguageType;
 
-use crate::config::EffectiveCap;
+use crate::comment::extract;
+use crate::config::{EffectiveCap, Gap};
 use crate::counter::FileStats;
 
 use super::{Gauge, ScopeGauge};
 
-/// Gauges the per-file comment-line count for one effective measure.
-///
-/// Every capped file gets a gauge, near and ok included; the report filters.
-/// A literate language is rejected, as its prose is what tokei counts.
+/// Gauges the per-file count for one measure, near and ok included; the report
+/// filters. `contains` narrows it to matching comment nodes, and a literate
+/// language is rejected because tokei counts its prose as comments.
 pub(super) fn comment_gauges(
     file: &FileStats,
     measure: &str,
@@ -39,15 +40,41 @@ pub(super) fn comment_gauges(
             file.language,
         );
     };
+    let count = match effective
+        .scope
+        .as_ref()
+        .and_then(|scope| scope.contains.as_deref())
+    {
+        Some(contains) => matching_lines(file, measure, contains)?,
+        None => file.comments,
+    };
     gauges.push(ScopeGauge {
         scope: measure.to_owned(),
         message: effective.message().unwrap_or_default().to_owned(),
         start: None,
         end: None,
-        lines: Some(Gauge::new(file.comments, limit, baseline)),
+        lines: Some(Gauge::new(count, limit, baseline)),
         bytes: None,
     });
     Ok(())
+}
+
+/// Counts the comment lines in nodes holding `contains`, across the file.
+fn matching_lines(file: &FileStats, measure: &str, contains: &str) -> Result<u64> {
+    let blocks = extract(
+        &file.path,
+        &file.language,
+        measure,
+        Gap::Any,
+        Some(contains),
+    )
+    .with_context(|| {
+        format!(
+            "{}: the `{measure}` cap cannot be checked",
+            file.path.display()
+        )
+    })?;
+    Ok(blocks.iter().map(|block| block.lines).sum())
 }
 
 /// Whether tokei treats a language as literate: prose rather than code, so

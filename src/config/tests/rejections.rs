@@ -229,9 +229,9 @@ const REJECTED: &[(&str, &str, &str)] = &[
         "unknown field",
     ),
     (
-        "scope contains is not here yet",
+        "custom scope without message",
         "version: 1\nscopes:\n  todo:\n    select: comment-block\n    contains: TODO\n",
-        "unknown field",
+        "message",
     ),
     (
         "built-in scope cannot change its select",
@@ -245,7 +245,7 @@ const REJECTED: &[(&str, &str, &str)] = &[
     ),
     (
         "gap on a custom comment-lines scope",
-        "version: 1\nscopes:\n  todo:\n    select: comment-lines\n    gap: 2\n",
+        "version: 1\nscopes:\n  todo:\n    select: comment-lines\n    gap: 2\n    message: x\n",
         "`gap`",
     ),
     (
@@ -275,6 +275,7 @@ fn legal_cap_combinations_load() {
         "version: 1\ngroups:\n  x:\n    - path: \"*.rs\"\nrules:\n  - where: x\n    apply: ignore\n",
         "version: 1\ngroups:\n  x:\n    - path: \"*.rs\"\nrestrictions:\n  one: {file: 1}\n  two: {file: 2}\nrules:\n  - where: x\n    apply: [one, two]\n",
         "version: 1\nscopes:\n  todo:\n    select: comment-lines\n    message: x\n",
+        "version: 1\nscopes:\n  todo:\n    select: comment-block\n    contains: TODO\n    gap: 0\n    message: x\n",
     ];
     for yaml in cases {
         load_yaml(yaml).expect("legal config loads");

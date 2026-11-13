@@ -150,6 +150,7 @@ rules:
 scopes:
   todo:
     select: comment-block
+    message: too many TODOs
 ";
     run(config, &[("ok.rs", "fn main() {}\n")]).code(0);
 }

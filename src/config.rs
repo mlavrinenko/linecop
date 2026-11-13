@@ -164,7 +164,12 @@ fn validate_scopes(config: &Config) -> Result<()> {
                 None => base.select,
             },
             None => match over.select {
-                Some(select) => select,
+                Some(select) => {
+                    if over.message.is_none() {
+                        bail!("custom scope {name:?} needs a `message`");
+                    }
+                    select
+                }
                 None => bail!(
                     "custom scope {name:?} needs `select: comment-block` or \
                      `select: comment-lines`"

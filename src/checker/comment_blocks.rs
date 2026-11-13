@@ -8,9 +8,8 @@ use crate::counter::FileStats;
 
 use super::{Gauge, ScopeGauge};
 
-/// Gauges every comment block in `file` against one effective block measure.
-///
-/// Every block is returned, near and ok included; the report filters.
+/// Gauges every block against one measure, near and ok included; the report
+/// filters. `contains` filters nodes before gap merging.
 pub(super) fn block_gauges(
     file: &FileStats,
     measure: &str,
@@ -30,6 +29,7 @@ pub(super) fn block_gauges(
         &file.language,
         measure,
         scope.gap.unwrap_or(Gap::Any),
+        scope.contains.as_deref(),
     )
     .with_context(|| {
         format!(
