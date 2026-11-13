@@ -5,7 +5,7 @@
   kind: "feat",
   difficulty: 3,
   tags: ("cli", "config", "stateless"),
-  status: proposed(2026, 11, 13),
+  status: wip(2026, 11, 14),
   links: parent("rework-config-around-groups-restrictions-and-rules.typ")
     + depends-on("apply-config-rules-in-one-resolver.typ")
     + depends-on("migrate-the-suite-to-config-v1.typ")
