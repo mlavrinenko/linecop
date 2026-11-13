@@ -5,6 +5,7 @@ use anyhow::Result;
 use clap::{Parser, Subcommand};
 
 use linecop::RunOptions;
+use linecop::config::{Count, Limit};
 use linecop::report::Format;
 
 /// Files exceed their limits: the codebase needs attention.
@@ -18,17 +19,34 @@ const EXIT_OPERATIONAL: u8 = 2;
     about = "Patrols your code base to enforce line count limits.",
     version
 )]
+#[allow(clippy::struct_excessive_bools)]
 struct Cli {
     /// Directory to scan (default: the config's `root`, else the current directory).
     path: Option<PathBuf>,
 
-    /// Path to the config file (default: auto-detected).
+    /// Path to the config file, or `-` for stdin (default: auto-detected).
     #[arg(short, long)]
     config: Option<PathBuf>,
 
     /// How far up to look for the config: to the repository root, or to the filesystem root.
     #[arg(long, value_enum, default_value = "repo")]
     config_search: linecop::discovery::ConfigSearch,
+
+    /// Skip config discovery and use the built-in 500-line default.
+    #[arg(long, conflicts_with = "config")]
+    no_config: bool,
+
+    /// Append a line limit: `[LANG=]LINES`; bare caps every file.
+    #[arg(long = "limit", value_name = "LANG=LINES")]
+    limit: Vec<Limit>,
+
+    /// Append an ignore pattern, matched from the config's root.
+    #[arg(long = "ignore", value_name = "PATTERN")]
+    ignore: Vec<String>,
+
+    /// Count mode, overriding the config.
+    #[arg(long, value_enum)]
+    count: Option<Count>,
 
     /// Suppress output (exit code only).
     #[arg(short, long)]
@@ -121,6 +139,10 @@ fn main() -> ExitCode {
         quiet: cli.quiet,
         format: cli.format,
         no_config_warning: cli.no_config_warning,
+        limits: &cli.limit,
+        ignores: &cli.ignore,
+        count: cli.count,
+        no_config: cli.no_config,
         baseline: cli.baseline,
         hidden: cli.hidden,
     };

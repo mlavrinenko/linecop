@@ -1,5 +1,6 @@
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
+use std::str::FromStr;
 
 use anyhow::{Context, Result, anyhow, bail};
 use ignore::gitignore::{Gitignore, GitignoreBuilder};
@@ -28,7 +29,9 @@ pub use scope::{Gap, ResolvedScope, Scope, Select};
 pub const DEFAULT_LIMIT: u64 = 500;
 
 /// What lines to count when checking caps.
-#[derive(Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema)]
+#[derive(
+    Debug, Default, Clone, Copy, PartialEq, Eq, Deserialize, Serialize, JsonSchema, clap::ValueEnum,
+)]
 #[serde(rename_all = "kebab-case")]
 pub enum Count {
     /// Count all lines (code + comments + blanks).
@@ -38,6 +41,46 @@ pub enum Count {
     Code,
     /// Count code + comment lines (exclude blanks).
     CodeComments,
+}
+
+/// One `--limit [LANG=]LINES` value: a line cap for one language or every file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Limit {
+    pub language: Option<String>,
+    pub lines: u64,
+}
+
+impl FromStr for Limit {
+    type Err = String;
+
+    fn from_str(value: &str) -> Result<Self, Self::Err> {
+        let value = value.trim();
+        let (language, lines) = match value.split_once('=') {
+            Some((language, lines)) => (Some(language.trim()), lines.trim()),
+            None => (None, value),
+        };
+        let lines = lines
+            .parse::<u64>()
+            .map_err(|_| format!("invalid --limit value {value:?}: expected [LANG=]LINES"))?;
+        let language = language
+            .map(|name| {
+                if name.is_empty() {
+                    return Err(format!(
+                        "invalid --limit value {value:?}: the language before `=` is empty"
+                    ));
+                }
+                name.parse::<tokei::LanguageType>()
+                    .map(|language| language.name().to_owned())
+                    .map_err(|_| {
+                        format!(
+                            "invalid --limit value {value:?}: unknown language {name:?}; \
+                             use a tokei name such as Rust, C# or Plain Text"
+                        )
+                    })
+            })
+            .transpose()?;
+        Ok(Self { language, lines })
+    }
 }
 
 /// Top-level configuration for linecop.
@@ -109,35 +152,51 @@ impl Config {
     }
 }
 
-/// Loads and validates a config from the given YAML file.
-///
+/// Loads and validates a config; `root` resolves from the file's directory.
 /// # Errors
-/// Fails if the file cannot be read, parsed or validated, or its `root` is no directory.
+/// Fails if the file is unreadable, invalid, or `root` is no directory.
 pub fn load(path: &Path) -> Result<Config> {
     let contents = std::fs::read_to_string(path)
         .with_context(|| format!("failed to read config file: {}", path.display()))?;
-    let mut config: Config = serde_yml::from_str(&contents)
+    let config: Config = serde_yml::from_str(&contents)
         .with_context(|| format!("failed to parse config file: {}", path.display()))?;
     validate(&config)?;
     let canonical = path
         .canonicalize()
         .with_context(|| format!("failed to resolve config file: {}", path.display()))?;
-    let config_dir = canonical.parent().map(Path::to_path_buf);
-    config.base_dir = match (&config.root, config_dir) {
+    let location = path.display().to_string();
+    prepare(config, canonical.parent(), &location)
+}
+
+/// Loads a config from stdin, rooted at the working directory.
+/// # Errors
+/// Fails if stdin is unreadable, invalid, or its `root` is no directory.
+pub fn load_stdin() -> Result<Config> {
+    let contents =
+        std::io::read_to_string(std::io::stdin()).context("failed to read config from stdin")?;
+    let config: Config =
+        serde_yml::from_str(&contents).context("failed to parse config from stdin")?;
+    validate(&config)?;
+    let cwd = std::env::current_dir().context("failed to resolve the working directory")?;
+    prepare(config, Some(&cwd), "stdin")
+}
+
+fn prepare(mut config: Config, dir: Option<&Path>, location: &str) -> Result<Config> {
+    config.base_dir = match (&config.root, dir) {
         (Some(root), Some(dir)) => Some(
             dir.join(root)
                 .canonicalize()
                 .ok()
                 .filter(|resolved| resolved.is_dir())
-                .with_context(|| format!("root {root:?} in {} is no directory", path.display()))?,
+                .with_context(|| format!("root {root:?} in {location} is no directory"))?,
         ),
-        (_, config_dir) => config_dir,
+        (_, Some(dir)) => Some(std::fs::canonicalize(dir)?),
+        (_, None) => None,
     };
     Ok(config)
 }
 
 /// Validates the version, scopes, cap sets, groups and rules.
-///
 /// # Errors
 /// Fails for any invalid version, scope, cap-set key or cap, group, or rule.
 pub fn validate(config: &Config) -> Result<()> {
@@ -153,6 +212,105 @@ pub fn validate(config: &Config) -> Result<()> {
     group::validate(&config.groups)?;
     rule::validate(config)?;
     expr::validate(config)
+}
+
+/// Appends CLI limits and ignores after the config's rules.
+/// # Errors
+/// Fails on two bare limits, a repeated language or a bad pattern.
+pub fn apply_cli(config: &mut Config, limits: &[Limit], ignores: &[String]) -> Result<()> {
+    let CliLimits { bare, named } = split_limits(limits)?;
+    let mut used: BTreeSet<String> = config
+        .groups
+        .keys()
+        .chain(config.restrictions.keys())
+        .cloned()
+        .collect();
+    let mut groups = Vec::new();
+    let mut restrictions = Vec::new();
+    let mut rules = Vec::new();
+
+    if let Some(lines) = bare {
+        let name = fresh_name(&mut used, "_cli_limit_");
+        let group = group::for_all_files();
+        CompiledGroup::compile(&group)?;
+        restrictions.push((name.clone(), file_limit(lines)));
+        groups.push((name.clone(), group));
+        rules.push(Rule {
+            r#where: name.clone(),
+            apply: Apply::Restriction(name),
+        });
+    }
+
+    for (language, lines) in named {
+        let name = fresh_name(&mut used, "_cli_limit_");
+        let group = group::for_language(language);
+        CompiledGroup::compile(&group).with_context(|| format!("--limit {language}={lines}"))?;
+        restrictions.push((name.clone(), file_limit(lines)));
+        groups.push((name.clone(), group));
+        rules.push(Rule {
+            r#where: name.clone(),
+            apply: Apply::Restriction(name),
+        });
+    }
+
+    for pattern in ignores {
+        let name = fresh_name(&mut used, "_cli_ignore_");
+        let group = group::for_path(pattern);
+        CompiledGroup::compile(&group).with_context(|| format!("--ignore {pattern:?}"))?;
+        groups.push((name.clone(), group));
+        rules.push(Rule {
+            r#where: name,
+            apply: Apply::Ignore,
+        });
+    }
+
+    config.groups.extend(groups);
+    config.restrictions.extend(restrictions);
+    config.rules.extend(rules);
+    validate(config)
+}
+
+struct CliLimits<'a> {
+    bare: Option<u64>,
+    named: Vec<(&'a str, u64)>,
+}
+
+fn split_limits(limits: &[Limit]) -> Result<CliLimits<'_>> {
+    let mut bare = None;
+    let mut named = Vec::new();
+    let mut seen = BTreeSet::new();
+    for limit in limits {
+        match limit.language.as_deref() {
+            None => {
+                if bare.is_some() {
+                    bail!("`--limit` takes one bare value; give a language to cap one");
+                }
+                bare = Some(limit.lines);
+            }
+            Some(language) => {
+                if !seen.insert(language) {
+                    bail!("`--limit` names {language} twice; give each language one limit");
+                }
+                named.push((language, limit.lines));
+            }
+        }
+    }
+    Ok(CliLimits { bare, named })
+}
+
+fn fresh_name(used: &mut BTreeSet<String>, prefix: &str) -> String {
+    let mut index = 1;
+    loop {
+        let name = format!("{prefix}{index}");
+        if used.insert(name.clone()) {
+            return name;
+        }
+        index += 1;
+    }
+}
+
+fn file_limit(lines: u64) -> CapSet {
+    std::iter::once(("file".to_owned(), CapValue::Limited(Cap::lines(lines)))).collect()
 }
 
 fn validate_scopes(config: &Config) -> Result<()> {
@@ -215,7 +373,6 @@ fn validate_message(message: &str, location: &str) -> Result<()> {
 }
 
 /// The language for `source`: explicit name, path extension or shebang.
-///
 /// # Errors
 /// Fails on an unknown name, or when nothing names a language.
 pub(crate) fn language_for(

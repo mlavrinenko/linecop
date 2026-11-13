@@ -126,6 +126,33 @@ impl CompiledSelector {
     }
 }
 
+/// A group selecting one tokei language, for a CLI `--limit LANG=N`.
+#[must_use]
+pub fn for_language(language: &str) -> Group {
+    vec![Selector {
+        path: None,
+        language: Some(language.to_owned()),
+    }]
+}
+
+/// A group selecting the files one `.gitignore` pattern matches.
+#[must_use]
+pub fn for_path(pattern: &str) -> Group {
+    vec![Selector {
+        path: Some(pattern.to_owned()),
+        language: None,
+    }]
+}
+
+/// A group selecting every file, for a bare CLI `--limit`.
+#[must_use]
+pub fn for_all_files() -> Group {
+    vec![Selector {
+        path: Some("**".to_owned()),
+        language: None,
+    }]
+}
+
 /// Whether `name` is a valid group name in a `where` expression.
 #[must_use]
 pub fn is_name(name: &str) -> bool {

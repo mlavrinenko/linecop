@@ -30,6 +30,10 @@ fn run_and_check_content_agree_on_one_fixture() {
         no_config_warning: true,
         baseline: 100,
         hidden: false,
+        limits: &[],
+        ignores: &[],
+        count: None,
+        no_config: false,
     };
     assert!(run(Some(dir.path()), &opts).expect("run"));
 

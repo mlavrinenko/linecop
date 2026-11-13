@@ -18,6 +18,7 @@ use anyhow::{Result, bail};
 use crate::report::Format;
 
 /// Options controlling a linecop run.
+#[allow(clippy::struct_excessive_bools)]
 pub struct RunOptions<'a> {
     /// Explicit config path (from `--config`). When `None`, config is discovered automatically.
     pub config_path: Option<&'a Path>,
@@ -29,6 +30,14 @@ pub struct RunOptions<'a> {
     pub format: Format,
     /// Suppress the warning printed when no config file is found.
     pub no_config_warning: bool,
+    /// CLI `--limit` values, appended as rules after the config's.
+    pub limits: &'a [config::Limit],
+    /// CLI `--ignore` patterns, appended after the config's rules.
+    pub ignores: &'a [String],
+    /// CLI `--count` override; `None` keeps the config's mode.
+    pub count: Option<config::Count>,
+    /// Skip config discovery and start from the built-in 500-line default.
+    pub no_config: bool,
     /// Baseline percentage (1-100). Files at or above this percentage of their
     /// limit are reported. Default: 100 (only files strictly over the limit).
     pub baseline: u8,
@@ -50,8 +59,18 @@ pub fn run(path: Option<&Path>, opts: &RunOptions<'_>) -> Result<bool> {
     let start_abs = std::path::absolute(start)?;
     let cwd = std::env::current_dir()?;
 
-    let mut cfg = if let Some(explicit) = opts.config_path {
-        config::load(explicit)?
+    if opts.no_config && opts.config_path.is_some() {
+        bail!("`--config` and `--no-config` cannot be used together");
+    }
+
+    let mut cfg = if opts.no_config {
+        fallback(start)?
+    } else if let Some(explicit) = opts.config_path {
+        if explicit == Path::new("-") {
+            config::load_stdin()?
+        } else {
+            config::load(explicit)?
+        }
     } else if let Some(found) = discovery::find_config(&start_abs, &cwd, opts.config_search) {
         config::load(&found)?
     } else {
@@ -63,10 +82,14 @@ pub fn run(path: Option<&Path>, opts: &RunOptions<'_>) -> Result<bool> {
                 config::DEFAULT_LIMIT
             )?;
         }
-        config::Config::fallback()
+        fallback(start)?
     };
 
+    if let Some(count) = opts.count {
+        cfg.count = count;
+    }
     cfg.hidden |= opts.hidden;
+    config::apply_cli(&mut cfg, opts.limits, opts.ignores)?;
 
     let scan = match (path, &cfg.root, &cfg.base_dir) {
         (None, Some(_), Some(root)) => relative_to(root, &std::fs::canonicalize(&cwd)?),
@@ -99,6 +122,20 @@ pub fn check_content(
     let file = counter::stats_from_source(path, language, source);
     let resolver = config::Resolver::new(config)?;
     checker::check_source(&file, source, &resolver, baseline)
+}
+
+/// The built-in config, with CLI patterns matched from the scan root.
+fn fallback(start: &Path) -> Result<config::Config> {
+    let mut config = config::Config::fallback();
+    let root = std::fs::canonicalize(start)?;
+    let dir = if root.is_file() {
+        root.parent()
+            .map_or_else(|| root.clone(), Path::to_path_buf)
+    } else {
+        root
+    };
+    config.base_dir = Some(dir);
+    Ok(config)
 }
 
 /// `target` as a path from `base`, both canonical, so a scan of the config's
@@ -143,6 +180,10 @@ mod tests {
             no_config_warning: true,
             baseline: 100,
             hidden: false,
+            limits: &[],
+            ignores: &[],
+            count: None,
+            no_config: false,
         }
     }
 
@@ -205,6 +246,10 @@ mod tests {
             no_config_warning: true,
             baseline: 100,
             hidden: false,
+            limits: &[],
+            ignores: &[],
+            count: None,
+            no_config: false,
         };
         let has_violations = run(Some(dir.path()), &opts).expect("run");
         assert!(!has_violations);
@@ -220,6 +265,10 @@ mod tests {
             no_config_warning: true,
             baseline: 100,
             hidden: false,
+            limits: &[],
+            ignores: &[],
+            count: None,
+            no_config: false,
         };
         let result = run(Some(Path::new("/nonexistent/path")), &opts);
         let err = result.expect_err("should fail for nonexistent path");
@@ -278,6 +327,10 @@ mod tests {
             no_config_warning: true,
             baseline: 80,
             hidden: false,
+            limits: &[],
+            ignores: &[],
+            count: None,
+            no_config: false,
         };
         let has_violations = run(Some(dir.path()), &opts).expect("run");
         assert!(has_violations, "4 lines >= 80% of 5 = 4");
