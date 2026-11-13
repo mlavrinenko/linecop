@@ -3,7 +3,7 @@
 #show: task.with(
   title: "Publish to crates.io through Trusted Publishing",
   kind: "dev",
-  status: proposed(2026, 10, 28),
+  status: done(2026, 11, 13),
   tags: ("release", "stateless"),
 )
 

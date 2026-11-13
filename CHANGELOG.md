@@ -33,6 +33,9 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   because tokei counts its prose as comments. A `comment` cap on a language
   outside the comment-cap table (`JSON`, `Markdown`) is rejected the same way.
   Both exit `2`
+- Releases publish with a short-lived token from
+  `rust-lang/crates-io-auth-action` through crates.io Trusted Publishing, so the
+  workflow keeps no expiring `CARGO_REGISTRY_TOKEN`
 
 ## 0.8.1 - 2026-10-28
 

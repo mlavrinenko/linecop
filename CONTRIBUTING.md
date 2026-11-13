@@ -38,6 +38,21 @@ tags only if the run is green. The tag push is the only publish path: never
 `hint:` with the way out. A release whose `release.yml` run failed is finished
 on the same tag with `gh run rerun <run> --failed`; a pushed tag never moves.
 
+### Trusted Publishing
+
+`release.yml` authenticates the publish job with [Trusted
+Publishing](https://crates.io/docs/trusted-publishing), so no registry token
+outlives the job. The job requests a short-lived token from
+`rust-lang/crates-io-auth-action`, and crates.io trusts it because the job runs
+in the `crates-io` environment and holds `id-token: write`.
+
+The crate owner sets this up once, before the workflow lands. On crates.io,
+open `linecop`, then Settings → Trusted Publishing, and add a GitHub entry for
+owner `mlavrinenko`, repository `linecop`, workflow `release.yml` and
+environment `crates-io`. Land the change and cut a release, then delete the
+`CARGO_REGISTRY_TOKEN` repository secret, since no workflow reads it any more.
+A green publish job proves the entry matches, and a `403` means it does not.
+
 ## Code Style
 
 All clippy lints are set to `deny` level — the project will not compile with violations.
