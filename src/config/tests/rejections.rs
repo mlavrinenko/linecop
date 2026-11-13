@@ -144,6 +144,66 @@ const REJECTED: &[(&str, &str, &str)] = &[
         "`where` is empty",
     ),
     (
+        "unknown group in where",
+        "version: 1\nrules:\n  - where: missing\n    apply: ignore\n",
+        "unknown group",
+    ),
+    (
+        "unknown language in where",
+        "version: 1\nrules:\n  - where: languages.Nope\n    apply: ignore\n",
+        "unknown language",
+    ),
+    (
+        "comparison in where",
+        "version: 1\nrules:\n  - where: a == b\n    apply: ignore\n",
+        "does not support",
+    ),
+    (
+        "literal in where",
+        "version: 1\nrules:\n  - where: \"1\"\n    apply: ignore\n",
+        "literal",
+    ),
+    (
+        "assignment in where",
+        "version: 1\nrules:\n  - where: a = b\n    apply: ignore\n",
+        "assignments",
+    ),
+    (
+        "chain in where",
+        "version: 1\nrules:\n  - where: a; b\n    apply: ignore\n",
+        "chain",
+    ),
+    (
+        "call in where",
+        "version: 1\nrules:\n  - where: f()\n    apply: ignore\n",
+        "function",
+    ),
+    (
+        "tuple in where",
+        "version: 1\nrules:\n  - where: a, b\n    apply: ignore\n",
+        "tuples",
+    ),
+    (
+        "dotted name outside languages",
+        "version: 1\nrules:\n  - where: a.b\n    apply: ignore\n",
+        "dotted",
+    ),
+    (
+        "escape in a language reference",
+        "version: 1\nrules:\n  - where: languages.C#\n    apply: ignore\n",
+        "language reference",
+    ),
+    (
+        "reserved true group name",
+        "version: 1\ngroups:\n  true:\n    - path: \"*.rs\"\n",
+        "reserved",
+    ),
+    (
+        "reserved false group name",
+        "version: 1\ngroups:\n  false:\n    - path: \"*.rs\"\n",
+        "reserved",
+    ),
+    (
         "empty apply array",
         "version: 1\nrules:\n  - where: x\n    apply: []\n",
         "empty array",
@@ -212,8 +272,8 @@ fn legal_cap_combinations_load() {
         "version: 1\ndefault:\n  file: false\n  comment-block:\n    lines: 2\n    bytes: 200\n",
         "version: 1\ndefault:\n  comment-lines: 40\n",
         "version: 1\nrestrictions:\n  x: 100\n",
-        "version: 1\nrules:\n  - where: x\n    apply: ignore\n",
-        "version: 1\nrestrictions:\n  one: {file: 1}\n  two: {file: 2}\nrules:\n  - where: x\n    apply: [one, two]\n",
+        "version: 1\ngroups:\n  x:\n    - path: \"*.rs\"\nrules:\n  - where: x\n    apply: ignore\n",
+        "version: 1\ngroups:\n  x:\n    - path: \"*.rs\"\nrestrictions:\n  one: {file: 1}\n  two: {file: 2}\nrules:\n  - where: x\n    apply: [one, two]\n",
         "version: 1\nscopes:\n  todo:\n    select: comment-lines\n    message: x\n",
     ];
     for yaml in cases {

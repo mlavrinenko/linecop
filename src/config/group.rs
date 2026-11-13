@@ -1,10 +1,13 @@
 //! `groups`: named lists of file selectors.
 
 use std::collections::BTreeMap;
+use std::path::Path;
 
-use anyhow::{Context as _, Result, bail};
+use anyhow::{Context as _, Result, anyhow, bail};
+use ignore::gitignore::Gitignore;
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
+use tokei::LanguageType;
 
 use super::compile_pattern;
 
@@ -23,6 +26,89 @@ pub struct Selector {
 /// A named group: any selector matching selects the file.
 pub type Group = Vec<Selector>;
 
+/// A group with its patterns compiled and languages canonicalized.
+#[derive(Debug, Clone)]
+pub struct CompiledGroup {
+    selectors: Vec<CompiledSelector>,
+}
+
+#[derive(Debug, Clone)]
+struct CompiledSelector {
+    path: Option<Gitignore>,
+    language: Option<LanguageType>,
+}
+
+impl CompiledGroup {
+    /// Compiles every selector: paths become `.gitignore` matchers and
+    /// languages become tokei types.
+    ///
+    /// # Errors
+    /// Fails on an empty selector, an invalid path, an empty language, or a
+    /// language tokei does not know.
+    pub fn compile(group: &Group) -> Result<Self> {
+        let mut selectors = Vec::with_capacity(group.len());
+        for (idx, selector) in group.iter().enumerate() {
+            let location = format!("selector #{}", idx + 1);
+            selectors.push(selector.compile(&location)?);
+        }
+        Ok(Self { selectors })
+    }
+
+    /// Whether any selector matches: a selector's `path` and `language` are
+    /// AND, and list entries are OR.
+    #[must_use]
+    pub fn matches(&self, path: &Path, language: &str) -> bool {
+        self.selectors
+            .iter()
+            .any(|selector| selector.matches(path, language))
+    }
+}
+
+impl Selector {
+    fn compile(&self, location: &str) -> Result<CompiledSelector> {
+        if self.path.is_none() && self.language.is_none() {
+            bail!("{location} needs `path` or `language`");
+        }
+        let path = self
+            .path
+            .as_deref()
+            .map(|pattern| {
+                compile_pattern(pattern).with_context(|| format!("{location}: invalid path"))
+            })
+            .transpose()?;
+        let language = self
+            .language
+            .as_deref()
+            .map(|language| {
+                let language = language.trim();
+                if language.is_empty() {
+                    bail!("{location}: `language` is empty");
+                }
+                language.parse::<LanguageType>().map_err(|_| {
+                    anyhow!(
+                        "{location}: unknown language {language:?}; use a tokei name \
+                         such as Rust, C# or Plain Text"
+                    )
+                })
+            })
+            .transpose()?;
+        Ok(CompiledSelector { path, language })
+    }
+}
+
+impl CompiledSelector {
+    fn matches(&self, path: &Path, language: &str) -> bool {
+        let language_matches = self
+            .language
+            .is_none_or(|expected| expected.name() == language);
+        let path_matches = self
+            .path
+            .as_ref()
+            .is_none_or(|matcher| matcher.matched_path_or_any_parents(path, false).is_ignore());
+        language_matches && path_matches
+    }
+}
+
 /// Whether `name` is a valid group name in a `where` expression.
 #[must_use]
 pub fn is_name(name: &str) -> bool {
@@ -37,33 +123,20 @@ pub fn is_name(name: &str) -> bool {
 /// Validates group names, selectors and their path patterns.
 ///
 /// # Errors
-/// Fails on an invalid or reserved name, an empty group or selector, an empty
-/// language, or a path [`compile_pattern`] rejects.
+/// Fails on an invalid or reserved name, an empty group, or any selector
+/// [`CompiledGroup::compile`] rejects.
 pub fn validate(groups: &BTreeMap<String, Group>) -> Result<()> {
-    for (name, selectors) in groups {
+    for (name, group) in groups {
         if !is_name(name) {
             bail!("group {name:?} must match `[A-Za-z_][A-Za-z0-9_]*`");
         }
         if matches!(name.as_str(), "languages" | "true" | "false") {
             bail!("group name {name:?} is reserved");
         }
-        if selectors.is_empty() {
+        if group.is_empty() {
             bail!("group {name:?} selects nothing; give it at least one selector");
         }
-        for (idx, selector) in selectors.iter().enumerate() {
-            let location = format!("group {name:?} selector #{}", idx + 1);
-            if selector.path.is_none() && selector.language.is_none() {
-                bail!("{location} needs `path` or `language`");
-            }
-            if let Some(language) = &selector.language
-                && language.trim().is_empty()
-            {
-                bail!("{location}: `language` is empty");
-            }
-            if let Some(path) = &selector.path {
-                compile_pattern(path).with_context(|| format!("{location}: invalid path"))?;
-            }
-        }
+        CompiledGroup::compile(group).with_context(|| format!("group {name:?}"))?;
     }
     Ok(())
 }

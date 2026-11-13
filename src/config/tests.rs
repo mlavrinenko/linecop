@@ -3,7 +3,9 @@
 use std::io::Write;
 use std::path::PathBuf;
 
-use super::{Apply, Cap, CapSet, CapValue, Config, Count, Gap, Select, load, validate};
+use super::{
+    Apply, Cap, CapSet, CapValue, CompiledGroup, Config, Count, Gap, Group, Select, load, validate,
+};
 
 mod rejections;
 
@@ -216,6 +218,10 @@ version: 1
 restrictions:
   one: {file: 1}
   two: {file: 2}
+groups:
+  a: [{path: \"a/*\"}]
+  b: [{path: \"b/*\"}]
+  c: [{path: \"c/*\"}]
 rules:
   - where: a
     apply: one
@@ -433,4 +439,29 @@ fn cap_set_scalar_is_a_file_cap() {
 fn cap_set_false_is_empty() {
     let set: CapSet = serde_yml::from_str("false\n").expect("false cap set");
     assert!(set.is_empty());
+}
+
+#[test]
+fn compiled_group_matches_path_and_language() {
+    let group: Group =
+        serde_yml::from_str("- path: \"tests/**\"\n  language: Rust\n").expect("group");
+    let compiled = CompiledGroup::compile(&group).expect("compile");
+    assert!(compiled.matches(std::path::Path::new("tests/a.rs"), "Rust"));
+    assert!(!compiled.matches(std::path::Path::new("tests/a.rs"), "Python"));
+    assert!(!compiled.matches(std::path::Path::new("src/a.rs"), "Rust"));
+}
+
+#[test]
+fn language_aliases_cover_special_names() {
+    let cases = [
+        ("Rust", "Rust"),
+        ("CSharp", "C#"),
+        ("CPlusPlus", "C++"),
+        ("PlainText", "Plain Text"),
+    ];
+    for (alias, name) in cases {
+        let language = super::expr::language_for_alias(alias).expect("alias");
+        assert_eq!(language.name(), name);
+    }
+    assert!(super::expr::language_for_alias("Nope").is_none());
 }

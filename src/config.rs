@@ -7,6 +7,7 @@ use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
 
 mod cap;
+mod expr;
 mod group;
 mod restriction;
 mod rule;
@@ -15,7 +16,7 @@ mod scope;
 mod tests;
 
 pub use cap::{Cap, CapSet, CapValue};
-pub use group::{Group, Selector};
+pub use group::{CompiledGroup, Group, Selector};
 pub use restriction::Restriction;
 pub use rule::{Apply, Rule};
 pub use scope::{Gap, ResolvedScope, Scope, Select};
@@ -144,7 +145,8 @@ pub fn validate(config: &Config) -> Result<()> {
     restriction::validate_cap_set(config, &config.default, "default")?;
     restriction::validate_restrictions(config)?;
     group::validate(&config.groups)?;
-    rule::validate(&config.rules)
+    rule::validate(&config.rules)?;
+    expr::validate(config)
 }
 
 fn validate_scopes(config: &Config) -> Result<()> {
