@@ -60,7 +60,6 @@ In a gate recipe, treat `2` as a broken gate rather than as violations.
 ```bash
 linecop src/                          # scan a directory
 linecop --baseline 90                 # warn at 90% of every cap
-linecop --format json --quiet         # JSON for CI
 linecop --baseline 90 --format paths | ejectest apply src/ --files-from -
 linecop --hidden                      # include dot-directories
 linecop schema > linecop-schema.json  # JSON Schema for editors
@@ -113,31 +112,37 @@ in any case, so `Bash` caps what tokei calls `BASH`; naming one language twice
 is an error. tokei goes by file name, extension, then shebang: a hook with no
 extension and `#!/usr/bin/env bash` counts as `BASH`.
 
-A scalar `limits` value is the `file` line cap, so `Rust: 500` also means
-`file: 500` or `file: { lines: 500 }`. A map caps each scope: `file` the whole
-file, `comment` one comment block, `comments` every comment line in it. Every
-cap is a line count or `{ lines, bytes }`; a file or block breaches when either
-metric exceeds its cap. `comments` takes lines only; a `comment` byte cap
-measures comment text itself (delimiters in, code out).
+A scalar `limits` value is the `file` line cap; a map caps each scope: `file`
+the whole file, `comment` one comment block, `comments` every comment line in
+it. A cap is a line count or `{ lines, bytes }`; a breach is either metric over.
+`comments` takes lines only, and a `comment` byte cap measures comment text
+itself (delimiters in, code out).
 
 `comment` and `comments` exist without a `scopes` key; `scopes` tunes them.
-`gap` allows that many blank lines inside one block (default `any`, so blank
-lines never split it; `0` splits at a blank line), and `message` is reported with
-a breach. A block breach names its range, as in `--- src/lib.rs:40-52: comment
-13 lines (limit: 12, +1 over; split that comment)`. `comment` needs a language
-in the comment-cap table, so `JSON` and `Markdown` are rejected at load (exit
-`2`); `comments` on a literate language (Markdown, MDX, Plain Text) is rejected
-as well, because tokei counts its prose as comments. An override that reaches
-either kind of file fails the same way at check time (exit `2`).
+`gap` allows that many blank lines inside one block (default `any`, `0` splits
+at a blank line), and `message` is reported with a breach. A block breach names
+its range: `--- src/lib.rs:40-52: comment 13 lines (limit: 12, +1 over; split
+that comment)`. `comment` needs a language in the comment-cap table, so `JSON`
+and `Markdown` are rejected at load (exit `2`); `comments` rejects a literate
+language, as tokei counts its prose as comments. An override reaching either
+fails the same way at check time (exit `2`).
+
+`scopes.<name>` defines a custom measure: `select: comment-block` (one gauge
+per block, lines and bytes) or `select: comment-lines` (one per file, lines
+only), an optional case-sensitive `contains`, `gap` for blocks, and a required
+`message`. `default`, a restriction and a rule name it; an unknown name is an error.
+
+```yaml
+scopes:
+  todo: { select: comment-block, contains: TODO, gap: 0, message: too many TODOs }
+  todo_total: { select: comment-lines, contains: TODO, message: too many TODOs }
+```
 
 `count_mode` governs only the file gauge. `comments` is independent and counts
 the full-line comments tokei sees: a trailing `// note` after code and the
-code-sharing first line of a trailing `/* ... */` do not count, while that
-block's full-line continuation lines do.
+code-sharing first line of a trailing `/* ... */` do not count; continuations do.
 
-An override pattern is a `.gitignore` line, read from the config's `root` (the
-directory holding the config file, unless you set one), so it matches the same
-files whatever you scan and wherever you run linecop:
+An override pattern is a `.gitignore` line read from `root`, so it matches wherever you scan:
 
 | Pattern | Matches |
 |---------|---------|
@@ -147,25 +152,21 @@ files whatever you scan and wherever you run linecop:
 | `/build.rs` | `build.rs` at the top only |
 | `vendor/` | every file under any `vendor` directory |
 
-The first matching override wins. `!` negation is not supported; order the
-overrides instead.
+The first match wins; `!` negation is not supported, so order the overrides.
 
-An override sets `file`, `comment` or `comments`. `limit` and `max_bytes` are
-aliases for `file.lines` and `file.bytes`; setting both spellings of one field
-is an error. A field the override leaves unset keeps the language's cap for
-that scope.
+An override sets `file`, `comment` or `comments`; `limit` and `max_bytes` alias
+`file.lines` and `file.bytes`, and setting both spellings of one field is an
+error. A field the override leaves unset keeps the language's cap for that scope.
 
-A line limit does not bound a file whose lines are paragraphs, so `file.bytes`
-caps its size too. The file breaches when either is over, and the report names
-which: `--- CONTRIBUTING.md: 31204 bytes (max_bytes: 14000, +17204 over)`.
-Override caps need no `limits` entry for the language: `docs/*.typ` with
+A line limit does not bound paragraphs, so `file.bytes` caps size too. The file
+breaches when either is over: `--- CONTRIBUTING.md: 31204 bytes (max_bytes:
+14000, +17204 over)`. Override caps need no `limits` entry: `docs/*.typ` with
 `limit: 300` holds with no `Typst` key.
 
 ### Config in `.config/`
 
-Keep tool configs in `.config/`? Point `root` back at the repo: a path from the
-config file's own directory that override patterns and a bare `linecop` use.
-Without it both stay at the config file's directory.
+Keep tool configs in `.config/`? Point `root` at the repo with a path from the
+config file's directory; override patterns and a bare `linecop` follow it.
 
 ```yaml
 # .config/linecop.yaml
@@ -180,16 +181,14 @@ overrides:
 A bare `linecop` finds it there and judges as a top-level `.linecop.yaml` would.
 Under `-c` it reads the same, so it needs `root: ..` either way.
 
-Dot-prefixed files and directories are skipped unless `include_hidden: true`
-(or `--hidden`) is set. With it on, `.git`, `.hg`, `.svn` and `.jj` stay out of
-the scan, and gitignored paths are still ignored — so a hidden build directory
-gets limits without dragging repository metadata in.
+Dot-prefixed paths are skipped unless `include_hidden: true` (or `--hidden`) is
+set. With it on, `.git`, `.hg`, `.svn` and `.jj` stay out, and gitignored paths
+are still ignored, so a hidden build directory gets limits without repo metadata.
 
 ## Agent skill
 
 [`skills/linecop`](skills/linecop/SKILL.md) teaches an agent to check headroom
-with `--baseline` before growing a file. Copy or link it into your agent's
-skills directory, e.g. `~/.claude/skills/linecop`.
+with `--baseline` before growing a file; link it into its skills directory.
 
 ## Contributing
 

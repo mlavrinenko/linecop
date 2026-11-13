@@ -14,9 +14,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   count or `{ lines, bytes }`; `comments` takes lines only. `comment` caps one
   comment block and reports its 1-based range; `comments` caps all comment
   lines in the file from tokei's count, independent of `count_mode`. `scopes`
-  tunes the built-in scopes' `gap` and `message`. An override's unset cap
+  tunes the built-in scopes and defines custom ones. An override's unset cap
   fields fall back to the language's cap for that scope, and `limit`/`max_bytes`
   remain aliases for `file.lines`/`file.bytes`
+- Custom scopes. `scopes.<name>` defines a measure with `select: comment-block`
+  or `comment-lines`, an optional case-sensitive `contains` substring, `gap` for
+  blocks and a required `message`. A `default`, restriction or rule names it
+  like a built-in; an unknown name is a config error. `contains` filters comment
+  nodes before gap merging, and a `comment-lines` scope counts matching lines
+  per file and takes lines only
 
 ### Changed
 

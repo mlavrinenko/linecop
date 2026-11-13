@@ -41,8 +41,11 @@ repository). Read it before writing, not after the gate trips.
   `comments` (all comment lines, lines only). A cap is a line count or
   `{ lines, bytes }`. A language with no entry is not checked, except by an
   override that caps it.
-- `scopes`: tunes the built-in `comment` and `comments` scopes; `gap` sets the
-  blank lines a block may span, `message` the text reported with a breach.
+- `scopes`: defines measures. A custom name sets `select: comment-block` (one
+  gauge per block, lines and bytes) or `comment-lines` (one per file, lines
+  only), an optional case-sensitive `contains`, `gap` for blocks, and a required
+  `message`; a cap, `default` or rule names it like a built-in. Built-in scopes
+  tune `gap` and `message`.
 - `root`: the tree the config describes, as a path from the config's own
   directory (default: that directory). Patterns read from it, and a bare
   `linecop` scans it. A config in `.config/` sets `root: ..`.
