@@ -1,7 +1,15 @@
 # yaml-language-server: $schema=linecop-schema.json
 limits:
-  Rust: 500
+  Rust:
+    file: 500
+    comment: { lines: 4, bytes: 400 }
+    comments: 40
   Markdown: 200
+
+scopes:
+  comment:
+    gap: 0
+    message: compact or move the comment or refactor the code to make it obsolete
 
 overrides:
   - pattern: "REVIEW.md"

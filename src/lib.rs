@@ -37,16 +37,10 @@ pub struct RunOptions<'a> {
     pub hidden: bool,
 }
 
-/// Runs the full linecop check pipeline over `path`, or with `None` over the
-/// config's `root`, else the working directory.
-///
-/// Returns `true` if there are violations (the CLI exits 1); errors mean the
-/// check never ran (the CLI exits 2).
-///
+/// Runs the check pipeline over `path`, else the config's `root`, else `.`;
+/// `true` means violations, while an error means the check never ran.
 /// # Errors
-///
-/// Returns an error if the scan path does not exist, the config cannot be loaded,
-/// counting fails, or output fails.
+/// Fails if the path is missing, or loading, counting or output fails.
 pub fn run(path: Option<&Path>, opts: &RunOptions<'_>) -> Result<bool> {
     let start = path.unwrap_or_else(|| Path::new("."));
     if !start.exists() {

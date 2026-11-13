@@ -35,21 +35,15 @@ pub enum CountMode {
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Override {
-    /// A `.gitignore` line, relative to `root` (default: the config file's
-    /// directory): `*` stays within a directory, `**` crosses them, and a
-    /// pattern without a slash matches at any depth. `!` negation is not
-    /// supported.
+    /// A `.gitignore` line relative to `root`; `!` negation is unsupported.
     pub pattern: String,
-    /// Custom line limit for matched files. An alias for `file.lines`; setting
-    /// both is an error.
+    /// Custom line limit; alias for `file.lines` (set one).
     #[serde(default)]
     pub limit: Option<u64>,
-    /// Byte cap for matched files, checked beside the line limit. An alias for
-    /// `file.bytes`; setting both is an error.
+    /// Byte cap; alias for `file.bytes` (set one).
     #[serde(default)]
     pub max_bytes: Option<u64>,
-    /// Cap on the whole file. A field it leaves unset keeps the language's
-    /// `file` cap.
+    /// Cap on the whole file; unset fields keep the language's cap.
     #[serde(default)]
     pub file: Option<Cap>,
     /// Cap on one comment block.
@@ -80,7 +74,6 @@ impl Override {
     }
 }
 
-/// Returns the default set of directories to exclude from scanning.
 fn default_exclude_dirs() -> Vec<String> {
     vec!["target".to_owned()]
 }
@@ -89,22 +82,16 @@ fn default_exclude_dirs() -> Vec<String> {
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Config {
-    /// The directory this config describes, as a path from the config file's
-    /// directory (default: that directory). Override patterns resolve from
-    /// it, and linecop scans it when no path is given. A config kept in
-    /// `.config/` sets `root: ..`.
+    /// The directory this config describes, relative to the config file (default: its own).
     #[serde(default)]
     pub root: Option<PathBuf>,
     /// What to count: "total" (default), "code", "code-comments".
     #[serde(default)]
     pub count_mode: CountMode,
-    /// Per-language caps. Keys are tokei language names (e.g. "Rust", "Python").
-    /// A scalar is the `file` line cap; a map names `file`, `comment` and
-    /// `comments`.
+    /// Per-language caps: a scalar is `file` lines, a map names each scope.
     #[schemars(schema_with = "crate::schema::language_limits_schema")]
     pub limits: BTreeMap<String, ScopeCaps>,
-    /// Scope definitions. The built-in `comment` and `comments` scopes exist
-    /// without this key; an entry customizes one.
+    /// Scope overrides; the built-in `comment` and `comments` scopes need no entry.
     #[serde(default)]
     pub scopes: BTreeMap<String, Scope>,
     /// Per-path overrides applied in order.
@@ -113,26 +100,21 @@ pub struct Config {
     /// Directory names to exclude from scanning (default: ["target"]).
     #[serde(default = "default_exclude_dirs")]
     pub exclude_dirs: Vec<String>,
-    /// Scan dot-prefixed files and directories such as `.just/scripts`
-    /// (default: false). VCS metadata directories stay excluded, and
-    /// gitignored paths are still skipped.
+    /// Scan dot-prefixed paths (default: false); VCS metadata stays excluded.
     #[serde(default)]
     pub include_hidden: bool,
-    /// Fallback limit for languages not listed in `limits`.
-    /// Used when running without a config file.
+    /// Fallback line limit for languages not listed in `limits`.
     #[serde(default)]
     #[schemars(skip)]
     pub default_limit: Option<u64>,
-    /// The resolved `root`, canonical: the directory override patterns are
-    /// relative to. `None` matches them against paths as scanned.
+    /// The resolved `root`; `None` matches override patterns as scanned.
     #[serde(skip)]
     #[schemars(skip)]
     pub base_dir: Option<PathBuf>,
 }
 
 impl Config {
-    /// Creates a sensible default config (no per-language limits, 500-line
-    /// default for every file).
+    /// Creates the default config: no per-language limits, a 500-line default.
     #[must_use]
     pub fn fallback() -> Self {
         Self {
@@ -148,9 +130,7 @@ impl Config {
         }
     }
 
-    /// The file cap a language starts from. `default_limit` fills in only when
-    /// `limits` has no key for the language: a key that sets another scope
-    /// does not inherit the fallback file cap.
+    /// The file cap a language starts from; `default_limit` only when unlisted.
     #[must_use]
     pub fn base_file_cap(&self, language: &str) -> Cap {
         match self.limits.get(language) {
@@ -163,10 +143,7 @@ impl Config {
 /// Loads and validates a config from the given YAML file.
 ///
 /// # Errors
-///
-/// Returns an error if the file cannot be read, parsed, or contains invalid
-/// language names, scope caps or override rules, or if its `root` is no
-/// directory.
+/// Fails if the file cannot be read, parsed or validated, or its `root` is no directory.
 pub fn load(path: &Path) -> Result<Config> {
     let contents = std::fs::read_to_string(path)
         .with_context(|| format!("failed to read config file: {}", path.display()))?;
@@ -194,12 +171,7 @@ pub fn load(path: &Path) -> Result<Config> {
 /// Validates the language names, scope caps and override rules.
 ///
 /// # Errors
-///
-/// Returns an error for an unknown language or scope, an empty cap, a byte cap
-/// on a per-file comment scope, a per-file comment cap on a literate language,
-/// an unknown override scope, a `gap` on a per-file scope, an alias that
-/// conflicts with its `file` field, or an override that sets no cap and no
-/// `exclude`.
+/// Fails for any invalid language, scope, cap, alias or override rule.
 pub fn validate(config: &Config) -> Result<()> {
     validate_limits(config)?;
     validate_scopes(config)?;
@@ -299,8 +271,6 @@ fn validate_caps(config: &Config, caps: &ScopeCaps, location: &str) -> Result<()
     Ok(())
 }
 
-/// The effective `per` of a caps key. `file` is not a configurable scope and
-/// returns `None`; `comment` and `comments` resolve through `scopes`.
 fn scope_per(config: &Config, scope: &str) -> Option<Per> {
     match scope {
         "file" => None,
@@ -321,14 +291,10 @@ fn validate_cap(config: &Config, scope: &str, cap: Cap, location: &str) -> Resul
     Ok(())
 }
 
-/// Rekeys `limits` by tokei's display name, the name a counted file carries,
-/// so a key holds its language under any spelling tokei parses: `Bash`,
-/// `bash` and `BASH` all cap the files tokei calls `BASH`.
-///
+/// Rekeys `limits` by tokei's display name, so any spelling of a language
+/// caps the files tokei reports.
 /// # Errors
-///
-/// Returns an error for a key tokei does not know, or for two keys that
-/// name one language.
+/// Fails for an unknown language, or two keys naming one language.
 pub fn canonical_limits(
     limits: &BTreeMap<String, ScopeCaps>,
 ) -> Result<BTreeMap<String, ScopeCaps>> {
@@ -347,14 +313,9 @@ pub fn canonical_limits(
     Ok(canonical)
 }
 
-/// Compiles an override pattern as one `.gitignore` line, matched against
-/// paths relative to the config's `root`. A leading `./` anchors it
-/// there, as a leading `/` does.
-///
+/// Compiles an override pattern as one `.gitignore` line, matched from `root`.
 /// # Errors
-///
-/// Returns an error for a pattern gitignore rejects, a `!` negation (overrides
-/// apply first-match, so order them instead), or a line that is no pattern.
+/// Fails on a pattern gitignore rejects, a `!` negation, or a line that is no pattern.
 pub fn compile_pattern(pattern: &str) -> Result<Gitignore> {
     if pattern.starts_with('!') {
         bail!("`!` negation is not supported; the first matching override wins");

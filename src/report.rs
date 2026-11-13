@@ -67,8 +67,7 @@ struct JsonScopeGauge {
 /// Prints violations to the given writer.
 ///
 /// # Errors
-///
-/// Returns an error if writing to the output fails.
+/// Fails if writing to the output fails.
 pub fn print(writer: &mut dyn Write, violations: &[Violation], format: Format) -> Result<()> {
     match format {
         Format::Text => print_text(writer, violations),

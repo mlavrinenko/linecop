@@ -58,8 +58,7 @@ fn in_comment_table(grammar: SupportLang) -> bool {
 /// The grammar for `language`, or an error naming the language and scope.
 ///
 /// # Errors
-///
-/// Returns an error when tokei's language is not in the comment-cap table.
+/// Fails when tokei's language is not in the comment-cap table.
 pub fn require(language: &str, scope: &str) -> Result<SupportLang> {
     grammar_for(language).ok_or_else(|| {
         anyhow!(
@@ -72,9 +71,7 @@ pub fn require(language: &str, scope: &str) -> Result<SupportLang> {
 /// Extracts merged comment blocks from a file tokei counts as `language`.
 ///
 /// # Errors
-///
-/// Returns an error when the language has no comment grammar, the file cannot
-/// be read, or the grammar cannot parse it.
+/// Fails when the language has no grammar, or the file is unreadable or unparsable.
 pub fn extract(path: &Path, language: &str, gap: Gap) -> Result<Vec<CommentBlock>> {
     let grammar = require(language, "comment")?;
     let source =

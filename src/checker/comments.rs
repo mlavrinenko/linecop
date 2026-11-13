@@ -8,18 +8,10 @@ use crate::counter::FileStats;
 
 use super::{Gauge, ScopeGauge};
 
-/// Gauges the `comments` scope from tokei's comment-line count.
+/// Gauges the per-file `comments` cap from tokei's comment-line count.
 ///
-/// Only a breaching gauge is returned, as for a block: the report lists each
-/// breaching scope rather than every capped one.
-///
-/// A `comments` cap that resolves to a block scope is rejected: the block
-/// scopes have their own extractor, so silently ignoring it would let the
-/// config claim a cap the checker never applies.
-///
-/// A literate language is rejected before measuring: tokei counts its prose
-/// as comments, so a total comment cap there would be a line count in
-/// disguise.
+/// Only breaches are returned. A cap resolving to a block scope is rejected,
+/// as is a literate language, whose prose tokei counts as comments.
 pub(super) fn comment_gauges(
     file: &FileStats,
     cap: Option<Cap>,

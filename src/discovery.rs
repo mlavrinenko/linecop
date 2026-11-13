@@ -22,12 +22,9 @@ fn is_repo_root(dir: &Path) -> bool {
     REPO_MARKERS.iter().any(|marker| dir.join(marker).exists())
 }
 
-/// Searches for the nearest config from `start` (canonicalized, so `..` and
-/// symlinks resolve) upwards: `.linecop.yaml`, else `.config/linecop.yaml`,
-/// in each directory. With [`ConfigSearch::Repo`] the walk ends at the first
-/// directory holding a repository marker, or at `cwd` when no marker exists up
-/// the chain; with [`ConfigSearch::Root`] it ends at the filesystem root.
-/// Returns the first path found, or `None`.
+/// Searches for the nearest config from `start` upwards, trying
+/// `.linecop.yaml` then `.config/linecop.yaml` in each directory.
+/// [`ConfigSearch`] sets where the walk ends; returns the first path or `None`.
 #[must_use]
 pub fn find_config(start: &Path, cwd: &Path, search: ConfigSearch) -> Option<PathBuf> {
     let start = std::fs::canonicalize(start).unwrap_or_else(|_| start.to_path_buf());

@@ -8,11 +8,10 @@ use crate::counter::FileStats;
 
 use super::{Gauge, ScopeGauge};
 
-/// Gauges every comment block in `file` against its effective `comment` cap.
+/// Gauges every comment block against its effective `comment` cap.
 ///
-/// A block is reported when either its line count or its byte count reaches
-/// the configured cap. A scope moved to `per: file` aggregates the blocks
-/// into one gauge with no range.
+/// Reports a block when either metric reaches the cap. A `per: file` scope
+/// aggregates the blocks into one gauge with no range.
 pub(super) fn block_gauges(
     file: &FileStats,
     cap: Option<Cap>,

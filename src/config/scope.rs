@@ -151,11 +151,9 @@ impl ResolvedScope {
         }
     }
 
-    /// This definition with `overrides` applied. A per-file scope carries no
-    /// gap, even when it inherits one from a block-shaped built-in; a block
-    /// scope with no gap defaults to `any`. The default message follows the
-    /// effective `per`, so a block scope moved to the whole file speaks of
-    /// comment lines rather than blocks.
+    /// This definition with `overrides` applied: a per-file scope drops the
+    /// gap, a block scope without one defaults to `any`, and the default
+    /// message follows the effective `per`.
     #[must_use]
     pub(crate) fn customized(self, over: Option<&Scope>) -> Self {
         let per = over.and_then(|scope| scope.per).unwrap_or(self.per);

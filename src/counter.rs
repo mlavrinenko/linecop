@@ -43,16 +43,10 @@ fn summarise(stats: &CodeStats) -> (u64, u64, u64) {
     (code, comments, blanks)
 }
 
-/// Counts lines for all files under `root` that match languages in the config.
-/// All languages are scanned when `limits` is empty (configless mode) or an
-/// override sets a cap, since an override's cap needs no language base.
-/// Dot-prefixed files and directories are skipped unless `include_hidden` is
-/// set, in which case everything but VCS metadata is walked.
+/// Counts lines for files under `root` that the config selects.
 ///
 /// # Errors
-///
-/// Returns an error if a language name in the config is not recognized by tokei,
-/// or a counted file cannot be stat-ed for its size.
+/// Fails on an unknown language or a file that cannot be stat-ed.
 pub fn count(root: &Path, config: &Config) -> Result<Vec<FileStats>> {
     let override_caps = config.overrides.iter().any(Override::has_any_cap);
     let types: Option<Vec<LanguageType>> = if config.limits.is_empty() || override_caps {

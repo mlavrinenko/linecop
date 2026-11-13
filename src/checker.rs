@@ -106,21 +106,10 @@ fn select_count(file: &FileStats, mode: CountMode) -> u64 {
     }
 }
 
-/// Checks all files against their caps and returns violations.
-///
-/// `baseline` is a percentage (1-100) applied to line limits, byte caps and
-/// scope caps alike. At 100, a file is reported only when it strictly exceeds
-/// a cap (backward-compatible default). Below 100, files at or above
-/// `baseline` percent of a cap are reported.
-///
-/// Glob patterns from overrides are compiled once upfront for efficiency.
-/// Invalid patterns are skipped (they are validated at config load time).
-///
+/// Checks all files against their caps, with `baseline` scaling every cap.
+/// Override patterns are compiled once; config load rejected invalid ones.
 /// # Errors
-///
-/// Returns an error when an effective `comments` cap reaches a literate
-/// language, whose prose tokei counts as comments, or when an effective
-/// `comment` cap reaches a language outside the comment-cap table.
+/// Fails when a cap reaches a language its scope cannot measure.
 pub fn check(files: &[FileStats], config: &Config, baseline: u8) -> Result<Vec<Violation>> {
     let compiled = CompiledOverride::compile_all(config);
 

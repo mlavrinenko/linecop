@@ -28,8 +28,7 @@ pub enum SchemaMode {
 /// Writes a starter `.linecop.yaml` to the given directory.
 ///
 /// # Errors
-///
-/// Returns an error if the config file already exists or cannot be written.
+/// Fails if the config file already exists or cannot be written.
 pub fn create(dir: &Path, schema: &SchemaMode) -> Result<String> {
     let path = dir.join(".linecop.yaml");
     if path.exists() {

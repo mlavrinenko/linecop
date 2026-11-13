@@ -33,8 +33,7 @@ pub(crate) fn language_limits_schema(generator: &mut SchemaGenerator) -> schemar
 /// Generates a JSON Schema string for the linecop config format.
 ///
 /// # Errors
-///
-/// Returns an error if the schema cannot be serialized to JSON.
+/// Fails if the schema cannot be serialized to JSON.
 pub fn generate() -> Result<String> {
     let schema = schema_for!(crate::config::Config);
     let json = serde_json::to_string_pretty(&schema)?;

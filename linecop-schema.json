@@ -20,12 +20,12 @@
       }
     },
     "include_hidden": {
-      "description": "Scan dot-prefixed files and directories such as `.just/scripts`\n(default: false). VCS metadata directories stay excluded, and\ngitignored paths are still skipped.",
+      "description": "Scan dot-prefixed paths (default: false); VCS metadata stays excluded.",
       "type": "boolean",
       "default": false
     },
     "limits": {
-      "description": "Per-language caps. Keys are tokei language names (e.g. \"Rust\", \"Python\").\nA scalar is the `file` line cap; a map names `file`, `comment` and\n`comments`.",
+      "description": "Per-language caps: a scalar is `file` lines, a map names each scope.",
       "type": "object",
       "additionalProperties": {
         "oneOf": [
@@ -464,7 +464,7 @@
       }
     },
     "root": {
-      "description": "The directory this config describes, as a path from the config file's\ndirectory (default: that directory). Override patterns resolve from\nit, and linecop scans it when no path is given. A config kept in\n`.config/` sets `root: ..`.",
+      "description": "The directory this config describes, relative to the config file (default: its own).",
       "type": [
         "string",
         "null"
@@ -472,7 +472,7 @@
       "default": null
     },
     "scopes": {
-      "description": "Scope definitions. The built-in `comment` and `comments` scopes exist\nwithout this key; an entry customizes one.",
+      "description": "Scope overrides; the built-in `comment` and `comments` scopes need no entry.",
       "type": "object",
       "additionalProperties": {
         "$ref": "#/$defs/Scope"
@@ -585,7 +585,7 @@
           "default": false
         },
         "file": {
-          "description": "Cap on the whole file. A field it leaves unset keeps the language's\n`file` cap.",
+          "description": "Cap on the whole file; unset fields keep the language's cap.",
           "anyOf": [
             {
               "oneOf": [
@@ -620,7 +620,7 @@
           "default": null
         },
         "limit": {
-          "description": "Custom line limit for matched files. An alias for `file.lines`; setting\nboth is an error.",
+          "description": "Custom line limit; alias for `file.lines` (set one).",
           "type": [
             "integer",
             "null"
@@ -630,7 +630,7 @@
           "minimum": 0
         },
         "max_bytes": {
-          "description": "Byte cap for matched files, checked beside the line limit. An alias for\n`file.bytes`; setting both is an error.",
+          "description": "Byte cap; alias for `file.bytes` (set one).",
           "type": [
             "integer",
             "null"
@@ -640,7 +640,7 @@
           "minimum": 0
         },
         "pattern": {
-          "description": "A `.gitignore` line, relative to `root` (default: the config file's\ndirectory): `*` stays within a directory, `**` crosses them, and a\npattern without a slash matches at any depth. `!` negation is not\nsupported.",
+          "description": "A `.gitignore` line relative to `root`; `!` negation is unsupported.",
           "type": "string"
         }
       },
