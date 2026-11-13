@@ -37,6 +37,8 @@ pub struct CompiledGroup {
 struct CompiledSelector {
     path: Option<Gitignore>,
     language: Option<LanguageType>,
+    /// The selector as written in the config, for an explanation.
+    description: String,
 }
 
 impl CompiledGroup {
@@ -61,6 +63,16 @@ impl CompiledGroup {
         self.selectors
             .iter()
             .any(|selector| selector.matches(&path, language))
+    }
+
+    /// The first selector that matches, rendered for an explanation.
+    #[must_use]
+    pub fn matching_selector(&self, path: &Path, language: &str) -> Option<&str> {
+        let path = lexical(path);
+        self.selectors
+            .iter()
+            .find(|selector| selector.matches(&path, language))
+            .map(|selector| selector.description.as_str())
     }
 }
 
@@ -109,7 +121,18 @@ impl Selector {
                 })
             })
             .transpose()?;
-        Ok(CompiledSelector { path, language })
+        let mut parts = Vec::new();
+        if let Some(pattern) = &self.path {
+            parts.push(format!("path {pattern:?}"));
+        }
+        if let Some(language) = &language {
+            parts.push(format!("language {}", language.name()));
+        }
+        Ok(CompiledSelector {
+            path,
+            language,
+            description: parts.join(" and "),
+        })
     }
 }
 

@@ -3,6 +3,7 @@ pub mod comment;
 pub mod config;
 pub mod counter;
 pub mod discovery;
+mod explain;
 pub mod init;
 pub mod report;
 pub mod schema;
@@ -13,7 +14,7 @@ pub(crate) mod test_helpers;
 use std::io::Write;
 use std::path::{Component, Path, PathBuf};
 
-use anyhow::{Result, bail};
+use anyhow::{Context as _, Result, bail};
 
 use crate::report::Format;
 
@@ -59,6 +60,28 @@ pub fn run(path: Option<&Path>, opts: &RunOptions<'_>) -> Result<bool> {
         bail!("scan path does not exist: {}", start.display());
     }
 
+    let cfg = load_config(start, opts)?;
+    let cwd = std::env::current_dir()?;
+
+    let scan = match (path, &cfg.root, &cfg.base_dir) {
+        (None, Some(_), Some(root)) => relative_to(root, &std::fs::canonicalize(&cwd)?),
+        _ => start.to_path_buf(),
+    };
+    let files = counter::count(&scan, &cfg)?;
+    let resolver = config::Resolver::new(&cfg)?;
+    let report = checker::check(&files, &resolver, opts.baseline)?;
+    let violated = report.has_breaches();
+
+    if !opts.quiet {
+        let mut stdout = anstream::stdout().lock();
+        report::print(&mut stdout, &report, opts.format, opts.top)?;
+    }
+
+    Ok(violated)
+}
+
+/// Loads the config for `start`, applies CLI overrides, and warns when none is found.
+fn load_config(start: &Path, opts: &RunOptions<'_>) -> Result<config::Config> {
     let start_abs = std::path::absolute(start)?;
     let cwd = std::env::current_dir()?;
 
@@ -93,22 +116,35 @@ pub fn run(path: Option<&Path>, opts: &RunOptions<'_>) -> Result<bool> {
     }
     cfg.hidden |= opts.hidden;
     config::apply_cli(&mut cfg, opts.limits, opts.ignores)?;
+    Ok(cfg)
+}
 
-    let scan = match (path, &cfg.root, &cfg.base_dir) {
-        (None, Some(_), Some(root)) => relative_to(root, &std::fs::canonicalize(&cwd)?),
-        _ => start.to_path_buf(),
-    };
-    let files = counter::count(&scan, &cfg)?;
-    let resolver = config::Resolver::new(&cfg)?;
-    let report = checker::check(&files, &resolver, opts.baseline)?;
-    let violated = report.has_breaches();
-
-    if !opts.quiet {
-        let mut stdout = anstream::stdout().lock();
-        report::print(&mut stdout, &report, opts.format, opts.top)?;
+/// Explains how one file's caps resolve.
+///
+/// # Errors
+/// Fails when the path is missing, unscannable, or the config is invalid.
+pub fn explain(path: &Path, opts: &RunOptions<'_>) -> Result<String> {
+    if !path.exists() {
+        bail!("path does not exist: {}", path.display());
     }
-
-    Ok(violated)
+    if path.is_dir() {
+        bail!(
+            "{} is a directory; `explain` takes one file",
+            path.display()
+        );
+    }
+    let cfg = load_config(path, opts)?;
+    let files = counter::count(path, &cfg)?;
+    let Some(file) = files.first() else {
+        bail!(
+            "{} is not scanned: {}",
+            path.display(),
+            unscanned_reason(path)?
+        );
+    };
+    let resolver = config::Resolver::new(&cfg)?;
+    let explanation = resolver.explain(&file.path, &file.language);
+    Ok(explain::render(&file.path, &file.language, &explanation))
 }
 
 /// Checks one in-memory buffer against `config` without reading the filesystem;
@@ -140,6 +176,16 @@ fn fallback(start: &Path) -> Result<config::Config> {
     };
     config.base_dir = Some(dir);
     Ok(config)
+}
+
+/// Why the scan skipped a file that exists.
+fn unscanned_reason(path: &Path) -> Result<String> {
+    let source =
+        std::fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
+    if config::language_for(path, &source, None).is_err() {
+        return Ok("no language is detected from its extension or shebang".to_owned());
+    }
+    Ok("linecop has no counter for it".to_owned())
 }
 
 /// `target` as a path from `base`, both canonical, so a scan of the config's

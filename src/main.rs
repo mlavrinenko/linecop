@@ -25,27 +25,27 @@ struct Cli {
     path: Option<PathBuf>,
 
     /// Path to the config file, or `-` for stdin (default: auto-detected).
-    #[arg(short, long)]
+    #[arg(short, long, global = true)]
     config: Option<PathBuf>,
 
     /// How far up to look for the config: to the repository root, or to the filesystem root.
-    #[arg(long, value_enum, default_value = "repo")]
+    #[arg(long, value_enum, default_value = "repo", global = true)]
     config_search: linecop::discovery::ConfigSearch,
 
     /// Skip config discovery and use the built-in 500-line default.
-    #[arg(long, conflicts_with = "config")]
+    #[arg(long, conflicts_with = "config", global = true)]
     no_config: bool,
 
     /// Append a line limit: `[LANG=]LINES`; bare caps every file.
-    #[arg(long = "limit", value_name = "LANG=LINES")]
+    #[arg(long = "limit", value_name = "LANG=LINES", global = true)]
     limit: Vec<Limit>,
 
     /// Append an ignore pattern, matched from the config's root.
-    #[arg(long = "ignore", value_name = "PATTERN")]
+    #[arg(long = "ignore", value_name = "PATTERN", global = true)]
     ignore: Vec<String>,
 
     /// Count mode, overriding the config.
-    #[arg(long, value_enum)]
+    #[arg(long, value_enum, global = true)]
     count: Option<Count>,
 
     /// Suppress output (exit code only).
@@ -61,11 +61,11 @@ struct Cli {
     color: clap::ColorChoice,
 
     /// Suppress the warning when no config file is found.
-    #[arg(long)]
+    #[arg(long, global = true)]
     no_config_warning: bool,
 
     /// Scan hidden files and directories (dot-prefixed), overriding the config.
-    #[arg(long)]
+    #[arg(long, global = true)]
     hidden: bool,
 
     /// Report files at or above this percentage of their limit (1-100).
@@ -94,6 +94,11 @@ enum Command {
     },
     /// Print the JSON Schema for .linecop.yaml configuration.
     Schema,
+    /// Explain how one file's caps resolve.
+    Explain {
+        /// The file to explain.
+        file: PathBuf,
+    },
 }
 
 fn run_subcommand(result: Result<String>) -> ExitCode {
@@ -119,12 +124,12 @@ fn main() -> ExitCode {
     }
     .write_global();
 
-    match cli.command {
+    match &cli.command {
         Some(Command::Init { schema, no_schema }) => {
-            let mode = if no_schema {
+            let mode = if *no_schema {
                 linecop::init::SchemaMode::None
             } else if let Some(url) = schema {
-                linecop::init::SchemaMode::Custom(url)
+                linecop::init::SchemaMode::Custom(url.clone())
             } else {
                 linecop::init::SchemaMode::Default
             };
@@ -134,6 +139,9 @@ fn main() -> ExitCode {
             ));
         }
         Some(Command::Schema) => return run_subcommand(linecop::schema::generate()),
+        Some(Command::Explain { file }) => {
+            return run_subcommand(linecop::explain(file, &run_options(&cli)));
+        }
         None => {}
     }
 
@@ -142,7 +150,21 @@ fn main() -> ExitCode {
         return ExitCode::from(EXIT_OPERATIONAL);
     }
 
-    let opts = RunOptions {
+    let opts = run_options(&cli);
+
+    match linecop::run(cli.path.as_deref(), &opts) {
+        Ok(true) => ExitCode::from(EXIT_VIOLATIONS),
+        Ok(false) => ExitCode::SUCCESS,
+        Err(err) => {
+            eprintln!("error: {err:#}");
+            ExitCode::from(EXIT_OPERATIONAL)
+        }
+    }
+}
+
+/// The options every path-taking command shares.
+fn run_options(cli: &Cli) -> RunOptions<'_> {
+    RunOptions {
         config_path: cli.config.as_deref(),
         config_search: cli.config_search,
         quiet: cli.quiet,
@@ -155,14 +177,5 @@ fn main() -> ExitCode {
         baseline: cli.baseline,
         top: cli.top,
         hidden: cli.hidden,
-    };
-
-    match linecop::run(cli.path.as_deref(), &opts) {
-        Ok(true) => ExitCode::from(EXIT_VIOLATIONS),
-        Ok(false) => ExitCode::SUCCESS,
-        Err(err) => {
-            eprintln!("error: {err:#}");
-            ExitCode::from(EXIT_OPERATIONAL)
-        }
     }
 }

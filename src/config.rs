@@ -20,7 +20,10 @@ mod tests;
 
 pub use cap::{Cap, CapSet, CapValue};
 pub use group::{CompiledGroup, Group, Selector};
-pub use resolve::{CapSource, EffectiveCap, EffectiveCaps, Resolution, Resolver};
+pub use resolve::{
+    CapSource, EffectiveCap, EffectiveCaps, Explanation, MatchedGroup, MatchedRestriction,
+    MatchedRule, Resolution, Resolver,
+};
 pub use restriction::Restriction;
 pub use rule::{Apply, Rule};
 pub use scope::{Gap, ResolvedScope, Scope, Select};
