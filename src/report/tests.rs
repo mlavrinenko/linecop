@@ -18,7 +18,7 @@ fn report(files: Vec<FileReport>) -> CheckReport {
 
 fn rendered(report: &CheckReport, format: Format) -> String {
     let mut buf = Vec::new();
-    print(&mut buf, report, format).expect("print");
+    print(&mut buf, report, format, None).expect("print");
     String::from_utf8(buf).expect("utf8")
 }
 

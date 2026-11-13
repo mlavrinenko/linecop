@@ -72,6 +72,10 @@ struct Cli {
     #[arg(long, default_value = "100", value_parser = clap::value_parser!(u8).range(1..=100))]
     baseline: u8,
 
+    /// Show the N files with the least headroom, worst gauge first.
+    #[arg(long, value_name = "N", value_parser = clap::builder::RangedU64ValueParser::<usize>::new().range(1..))]
+    top: Option<usize>,
+
     #[command(subcommand)]
     command: Option<Command>,
 }
@@ -133,6 +137,11 @@ fn main() -> ExitCode {
         None => {}
     }
 
+    if cli.top.is_some() && matches!(cli.format, Format::Paths) {
+        eprintln!("error: `--top` cannot be used with `--format paths`");
+        return ExitCode::from(EXIT_OPERATIONAL);
+    }
+
     let opts = RunOptions {
         config_path: cli.config.as_deref(),
         config_search: cli.config_search,
@@ -144,6 +153,7 @@ fn main() -> ExitCode {
         count: cli.count,
         no_config: cli.no_config,
         baseline: cli.baseline,
+        top: cli.top,
         hidden: cli.hidden,
     };
 

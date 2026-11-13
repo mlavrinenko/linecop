@@ -41,6 +41,9 @@ pub struct RunOptions<'a> {
     /// Baseline percentage (1-100). Files at or above this percentage of their
     /// limit are reported. Default: 100 (only files strictly over the limit).
     pub baseline: u8,
+    /// Show only the N files with the least headroom, worst gauge first. The
+    /// baseline still decides the exit code.
+    pub top: Option<usize>,
     /// Scan dot-prefixed files and directories, overriding `hidden` from the
     /// config when set.
     pub hidden: bool,
@@ -98,13 +101,14 @@ pub fn run(path: Option<&Path>, opts: &RunOptions<'_>) -> Result<bool> {
     let files = counter::count(&scan, &cfg)?;
     let resolver = config::Resolver::new(&cfg)?;
     let report = checker::check(&files, &resolver, opts.baseline)?;
+    let violated = report.has_breaches();
 
     if !opts.quiet {
         let mut stdout = anstream::stdout().lock();
-        report::print(&mut stdout, &report, opts.format)?;
+        report::print(&mut stdout, &report, opts.format, opts.top)?;
     }
 
-    Ok(report.has_breaches())
+    Ok(violated)
 }
 
 /// Checks one in-memory buffer against `config` without reading the filesystem;
@@ -179,6 +183,7 @@ mod tests {
             format: Format::Text,
             no_config_warning: true,
             baseline: 100,
+            top: None,
             hidden: false,
             limits: &[],
             ignores: &[],
@@ -245,6 +250,7 @@ mod tests {
             format: Format::Text,
             no_config_warning: true,
             baseline: 100,
+            top: None,
             hidden: false,
             limits: &[],
             ignores: &[],
@@ -264,6 +270,7 @@ mod tests {
             format: Format::Text,
             no_config_warning: true,
             baseline: 100,
+            top: None,
             hidden: false,
             limits: &[],
             ignores: &[],
@@ -326,6 +333,7 @@ mod tests {
             format: Format::Text,
             no_config_warning: true,
             baseline: 80,
+            top: None,
             hidden: false,
             limits: &[],
             ignores: &[],

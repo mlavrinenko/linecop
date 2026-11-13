@@ -33,6 +33,7 @@ fn run_and_check_content_agree_on_one_fixture() {
         limits: &[],
         ignores: &[],
         count: None,
+        top: None,
         no_config: false,
     };
     assert!(run(Some(dir.path()), &opts).expect("run"));

@@ -63,7 +63,7 @@ fn top_sorts_by_worst_ratio_and_truncates_to_n_files() {
     let output = tree(CAP_100, &files, &["--baseline", "90", "--top", "2"]).code(1);
     let out = stdout(&output);
     assert!(
-        position(&out, "--- b_over.rs") < position(&out, "--- d_over.rs"),
+        position(&out, "b_over.rs: 150 lines") < position(&out, "d_over.rs: 120 lines"),
         "{out}"
     );
     assert!(!out.contains("c_near.rs"), "{out}");
@@ -94,10 +94,10 @@ rules:
         .map(|(path, body)| (*path, body.as_str()))
         .collect();
     let out = stdout(&tree(config, &files, &["--top", "3"]).code(1));
-    let a = position(&out, "--- a.rs");
-    let c = position(&out, "--- c.rs");
-    let b = position(&out, "--- b.rs");
-    assert!(a < c && c < b, "{out}");
+    let first = position(&out, "a.rs: 120 lines");
+    let second = position(&out, "c.rs: 120 lines");
+    let third = position(&out, "b.rs: 60 lines");
+    assert!(first < second && second < third, "{out}");
 }
 
 #[test]
@@ -117,7 +117,7 @@ default:
     .code(1);
     let out = stdout(&output);
     assert!(
-        out.contains("~~~ near.rs: 94 lines (limit: 100, 94% of limit; split this module)"),
+        out.contains("near.rs: 94 lines (limit: 100, 94% of limit; split this module)"),
         "{out}"
     );
     assert!(!out.contains("---"), "{out}");
@@ -147,7 +147,7 @@ scopes:
     );
     assert!(
         out.contains(
-            "~~~ multi.rs: comment-lines 10 lines (limit: 10, 100% of limit; too many comment lines)"
+            "multi.rs: comment-lines 10 lines (limit: 10, 100% of limit; too many comment lines)"
         ),
         "{out}"
     );
@@ -185,7 +185,10 @@ fn top_exit_follows_the_baseline() {
     assert!(!below.contains("~~~"), "{below}");
 
     let inside = stdout(&tree(CAP_100, &files, &["--baseline", "90", "--top", "5"]).code(1));
-    assert!(inside.contains("~~~ near.rs"), "{inside}");
+    assert!(
+        inside.contains("~~~ ") && inside.contains("near.rs: 94 lines (limit: 100, 94% of limit)"),
+        "{inside}"
+    );
 }
 
 #[test]
