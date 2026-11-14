@@ -96,7 +96,7 @@ The text format prints one row per reported file. `---` marks a file over its ca
 
 #printout("linecop --baseline 85", baseline-capture)
 
-`--format json` prints an array of files. Each entry carries `path`, `language`, `lines`, `limit`, `baseline-limit`, `status`, and a `scopes` array. A byte cap adds `bytes` and `max_bytes`; a cap message adds `message`. The array holds the files that breach the reporting line, or the files selected by `--top`.
+`--format json` prints an array of files. Each entry carries `path`, `language`, `status`, and a `scopes` array. A line cap adds `lines`, `limit`, and `baseline-limit`; a byte cap adds `bytes`, `max_bytes`, and `baseline-max-bytes`; a cap message adds `message`. The array holds the files that breach the reporting line, or the files selected by `--top`.
 
 #let json-block = raw(json-excerpt, block: true, lang: "json")
 #json-block

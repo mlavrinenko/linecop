@@ -42,15 +42,13 @@ The action runs after a checkout. It puts the binary on `PATH` for the rest of t
     .flatten()
 )
 
-#html.elem("div", attrs: (class: "table-inputs"))[
-  #table(
-    columns: (auto, auto, auto, 1fr),
-    table.header([Input], [Required], [Default], [What it does]),
-    ..input-rows,
-  )
-]
+#table(
+  columns: (auto, auto, auto, 1fr),
+  table.header([Input], [Required], [Default], [What it does]),
+  ..input-rows,
+)
 
-`paths` is split on whitespace, so it can name more than one path. `args` is split the same way and passed through to linecop. Do not pass `--format` or `--quiet` in `args`; the action already selects JSON output and rejects either flag with exit code 2.
+`paths` names one path, relative to the working directory. `args` is split on whitespace and passed through to linecop. Do not pass `--format` or `--quiet` in `args`; the action already selects JSON output and rejects either flag with exit code 2.
 
 `version` defaults to the ref the action was called with. Set it when the workflow pins `@main` or a commit SHA, because those refs do not name a release tag.
 
@@ -85,18 +83,20 @@ Use the output after the action step:
 
 == Exit codes
 
-The action exits with the linecop result, so a job fails when the scan finds a breach:
+The action maps the outcome to an exit code, so a job fails on a breach, an install failure, or a linecop error:
 
 #table(
   columns: (auto, 1fr),
   table.header([Code], [Meaning]),
   [`0`], [Every file is below the reporting line.],
   [`1`],
-  [At least one file is over, or at the baseline when the workflow passes `--baseline`.],
+  [At least one file is over, at the baseline when the workflow passes `--baseline`, or the release binary could not be installed.],
 
   [`2`],
-  [The action or linecop could not run: a bad input, a missing binary, a bad config, or an unsupported runner.],
+  [linecop could not run: a bad config, a missing path, or an I/O error. The action also exits 2 when it refuses its own inputs.],
 )
+
+An install failure exits 1, the same code as a breach. A linecop operational failure exits 2.
 
 == The step summary
 

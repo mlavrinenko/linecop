@@ -16,7 +16,7 @@
   #html.elem("div", attrs: (class: "hero-copy"))[
     #html.elem("h1", attrs: (class: "hero-title"))[Every file has a limit.]
     #html.elem("p", attrs: (class: "hero-deck"))[
-      linecop patrols a code base against line budgets and tells you which files are over, which are close, and which still have room. It runs in the terminal, in an editor, and in CI.
+      linecop patrols a code base against line budgets and tells you which files are over, which are close, and which still have room. It runs in the terminal and in CI, and the library lets an editor check unsaved text.
     ]
     #html.elem("div", attrs: (class: "hero-actions"))[
       #html.elem("a", attrs: (
@@ -194,7 +194,7 @@
           The composite action installs the release binary for the runner, verifies its checksum, runs the scan with JSON output, and annotates the over and near rows. It writes a step summary and exposes the number of files over their limits as `violations`.
         ]
         #html.elem("p")[
-          Exit code 1 fails the step when a file is over, or when `--baseline` puts a file at the reporting line. Exit code 2 means linecop could not run, so check the config and the path.
+          Exit code 1 fails the step when a file is over, when `--baseline` puts a file at the reporting line, or when the release binary cannot be installed. Exit code 2 means linecop could not run, so check the config and the path.
         ]
         #html.elem("p")[
           Inputs, outputs, and the summary shape are on the #link(href("action"))[action page].

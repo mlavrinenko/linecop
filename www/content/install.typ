@@ -72,7 +72,7 @@ Linux and macOS are supported on x86_64 and aarch64. The GitHub Action installs 
   raw(workflow, block: true, lang: "yaml")
 }
 
-The action reads `paths` as a whitespace-separated list, passes `args` through to linecop, and fails the step when the scan exits with code 1. The #link(href("action"))[action page] covers every input and output.
+The action reads one path from `paths`, passes `args` through to linecop, and fails the step when the scan exits with code 1. The #link(href("action"))[action page] covers every input and output.
 
 == Check the install
 

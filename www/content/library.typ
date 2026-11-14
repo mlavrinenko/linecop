@@ -63,7 +63,7 @@ fn main() -> Result<()> {
 
 == Check a buffer
 
-`check_content` takes the source bytes, the config, an optional language, and a baseline. It returns the same report as `run` without reading the path, so an editor can check unsaved text:
+`check_content` takes the source bytes, the config, an optional language, and a baseline. It returns a `CheckReport` with the same gauges a scan would measure, without reading the path, so an editor can check unsaved text:
 
 ```rust
 use std::path::Path;
