@@ -9,6 +9,7 @@ mod config_root;
 mod config_rules;
 mod config_scopes;
 mod config_selectors;
+mod docs_site;
 mod explain;
 mod group_paths;
 mod library;

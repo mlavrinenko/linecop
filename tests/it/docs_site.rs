@@ -1,0 +1,69 @@
+use std::collections::BTreeSet;
+use std::fs;
+use std::path::Path;
+
+use serde_json::Value;
+
+fn route_map() -> BTreeSet<(String, String)> {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let text = fs::read_to_string(root.join("www/routes.json")).expect("read routes.json");
+    let routes: Value = serde_json::from_str(&text).expect("parse routes.json");
+    routes
+        .as_object()
+        .expect("routes.json is an object")
+        .iter()
+        .map(|(key, path)| {
+            (
+                key.clone(),
+                path.as_str().expect("route path is a string").to_owned(),
+            )
+        })
+        .collect()
+}
+
+#[test]
+fn every_route_has_a_page_and_every_page_has_a_route() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let routes = route_map();
+    let paths: BTreeSet<&str> = routes.iter().map(|(_, path)| path.as_str()).collect();
+    assert_eq!(paths.len(), routes.len(), "route paths are unique");
+
+    for (key, path) in &routes {
+        let expected_path = if key == "index" {
+            "/".to_owned()
+        } else {
+            format!("/{key}/")
+        };
+        assert_eq!(path, &expected_path, "route path for {key}");
+
+        let page = if path == "/" {
+            "index.typ".to_owned()
+        } else {
+            format!("{key}.typ")
+        };
+        assert!(
+            root.join("www/content").join(&page).is_file(),
+            "missing page for {key}: {page}"
+        );
+    }
+
+    let allowed: BTreeSet<String> = routes
+        .iter()
+        .map(|(key, _)| key.clone())
+        .chain(["error".to_owned()])
+        .collect();
+    for entry in fs::read_dir(root.join("www/content")).expect("read content directory") {
+        let entry = entry.expect("content entry");
+        let name = entry
+            .file_name()
+            .into_string()
+            .expect("utf-8 content filename");
+        let Some(stem) = name.strip_suffix(".typ") else {
+            continue;
+        };
+        assert!(
+            allowed.contains(stem),
+            "content page {name} has no route key"
+        );
+    }
+}
