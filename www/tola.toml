@@ -1,0 +1,47 @@
+# Tola configuration (v0.7.1) — the documentation site. `title` is the
+# product name; the URL path ("/linecop") is the build prefix.
+[site.info]
+title = "linecop"
+author = "Maxim Lavrinenko"
+description = "Patrols your code base to enforce line count limits."
+url = "https://mlavrinenko.github.io/linecop"
+language = "en"
+copyright = "MIT"
+
+[site.seo]
+auto_og = false
+
+[site.seo.feed]
+enable = false
+
+[site.seo.sitemap]
+enable = true
+path = "sitemap.xml"
+
+[site.header]
+no_fouc = true
+styles = []
+scripts = []
+elements = []
+
+[build.assets]
+nested = ["assets"]
+flatten = []
+
+[build.hooks.css]
+enable = false
+
+[serve]
+interface = "127.0.0.1"
+port = 5277
+watch = true
+# Serve under the same /linecop prefix the build uses, so local links resolve.
+respect_prefix = true
+
+[validate.pages]
+enable = true
+level = "error"
+
+[validate.assets]
+enable = true
+level = "error"

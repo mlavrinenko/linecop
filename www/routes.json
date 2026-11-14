@@ -1,0 +1,12 @@
+{
+  "index": "/",
+  "install": "/install/",
+  "usage": "/usage/",
+  "configuration": "/configuration/",
+  "schema": "/schema/",
+  "library": "/library/",
+  "action": "/action/",
+  "contributing": "/contributing/",
+  "changelog": "/changelog/",
+  "skill": "/skill/"
+}
