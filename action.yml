@@ -50,14 +50,24 @@ runs:
           exit 2
         fi
 
-        paths=()
-        [ -n "${LINECOP_PATHS:-}" ] && read -r -a paths <<< "$LINECOP_PATHS"
+        paths=(".")
+        if [ -n "${LINECOP_PATHS:-}" ]; then
+          read -r -a paths <<< "$LINECOP_PATHS"
+        fi
         args=()
-        [ -n "${LINECOP_ARGS:-}" ] && read -r -a args <<< "$LINECOP_ARGS"
+        if [ -n "${LINECOP_ARGS:-}" ]; then
+          read -r -a args <<< "$LINECOP_ARGS"
+        fi
+
+        cmd=(linecop "${paths[@]}")
+        if [ "${#args[@]}" -gt 0 ]; then
+          cmd+=("${args[@]}")
+        fi
+        cmd+=(--format json)
 
         report="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/linecop-report.json"
         status=0
-        linecop "${paths[@]}" "${args[@]}" --format json >"$report" || status=$?
+        "${cmd[@]}" >"$report" || status=$?
 
         if [ "$status" -eq 2 ]; then
           echo "::error title=linecop::linecop could not run; see the step log above" >&2
