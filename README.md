@@ -116,7 +116,7 @@ rules:
     apply: docs
 ```
 
-linecop requires `version: 1` and rejects unknown keys. A cap is a line count or `{ lines, bytes, message }`, and `false` disables a measure. Rules run in order. Each match overlays its restriction on the `default`, and `ignore` stops the file. A group holds `path` and `language` selectors. Both keys in one selector have to match, and entries are alternatives. The [configuration page](https://mlavrinenko.github.io/linecop/configuration/) covers scopes, `root`, `hidden` and every key. The [schema page](https://mlavrinenko.github.io/linecop/schema/) has the JSON Schema.
+`version` defaults to `1`, and linecop rejects unknown keys. A cap is a line count or `{ lines, bytes, message }`, and `false` disables a measure. Rules run in order. Each match overlays its restriction on the `default`, and `ignore` stops the file. A group holds `path` and `language` selectors. Both keys in one selector have to match, and entries are alternatives. The [configuration page](https://mlavrinenko.github.io/linecop/configuration/) covers scopes, `root`, `hidden` and every key. The [schema page](https://mlavrinenko.github.io/linecop/schema/) has the JSON Schema.
 
 ## Agent skill
 

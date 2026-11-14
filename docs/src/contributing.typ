@@ -104,7 +104,8 @@ Key restrictions:
 - No wildcard imports (`use foo::*`)
 - No single-character variable names (minimum 2 characters)
 - Functions: max 70 lines, max 5 arguments, max cognitive complexity 20
-- YAML mappings use block style. `just lint-yaml` rejects a flow `{}` mapping
+- YAML mappings use block style. `just lint-yaml` rejects a flow `{}` mapping,
+  except in `examples/landing/.linecop.yaml`, which the landing shows compact
 
 = Error handling
 

@@ -183,18 +183,16 @@
       "default": {}
     },
     "version": {
-      "description": "The config format version; must be `1`.",
+      "description": "The config format version; defaults to `1`.",
       "type": "integer",
       "format": "uint8",
       "const": 1,
+      "default": 1,
       "maximum": 255,
       "minimum": 0
     }
   },
   "additionalProperties": false,
-  "required": [
-    "version"
-  ],
   "$defs": {
     "Count": {
       "description": "What lines to count when checking caps.",

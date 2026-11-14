@@ -187,9 +187,13 @@ fn old_cap_aliases_are_rejected() {
 }
 
 #[test]
-fn version_is_required_and_must_be_one() {
-    let missing = run("", &[("a.rs", "fn a() {}\n")]).code(2);
-    assert!(stderr(&missing).contains("version"), "{}", stderr(&missing));
+fn version_defaults_to_one_and_must_be_one() {
+    let missing = run("", &[("a.rs", "fn a() {}\n")]).code(0);
+    assert!(
+        stdout(&missing).contains("All files within size limits"),
+        "{}",
+        stdout(&missing)
+    );
     let unsupported = run("version: 2\n", &[("a.rs", "fn a() {}\n")]).code(2);
     assert!(
         stderr(&unsupported).contains("version"),

@@ -207,10 +207,10 @@ linecop reads the nearest #code(".linecop.yaml") or
   block: true,
 )
 
-linecop requires #code("version: 1") and rejects unknown keys. A cap is a line
-count or #code("{ lines, bytes, message }"), and #code("false") disables a
-measure. Rules run in order. Each match overlays its restriction on the
-#code("default"), and #code("ignore") stops the file. A group holds
+#code("version") defaults to #code("1"), and linecop rejects unknown keys. A
+cap is a line count or #code("{ lines, bytes, message }"), and #code("false")
+disables a measure. Rules run in order. Each match overlays its restriction on
+the #code("default"), and #code("ignore") stops the file. A group holds
 #code("path") and #code("language") selectors. Both keys in one selector
 have to match, and entries are alternatives. The #www-link("configuration")[configuration page] covers
 scopes, #code("root"), #code("hidden") and every key. The

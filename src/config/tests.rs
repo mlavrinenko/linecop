@@ -389,9 +389,9 @@ fn deny_unknown_fields() {
 }
 
 #[test]
-fn a_missing_version_does_not_parse() {
-    let result = serde_yml::from_str::<Config>("");
-    assert!(result.is_err());
+fn a_missing_version_defaults_to_one() {
+    let config = serde_yml::from_str::<Config>("").expect("parse empty config");
+    assert_eq!(config.version, 1);
 }
 
 #[test]

@@ -647,11 +647,6 @@ body > p {
   letter-spacing: 0.04em;
 }
 
-.sheet-label {
-  color: var(--ink);
-  font-weight: 700;
-}
-
 .sheet-path {
   color: var(--muted);
   text-decoration: underline;
@@ -664,12 +659,31 @@ body > p {
   text-decoration-color: var(--amber);
 }
 
-.sheet-hint {
-  margin-left: auto;
-  color: var(--muted);
-  font-size: 0.56rem;
-  letter-spacing: 0.08em;
-  text-transform: uppercase;
+.sheet-prompt {
+  color: var(--amber);
+  font-weight: 700;
+}
+
+.sheet-command {
+  padding: 0;
+  border: 0;
+  background: transparent;
+  color: var(--ink-2);
+  font: inherit;
+  font-size: 0.66rem;
+  letter-spacing: 0;
+}
+
+.sheet-file {
+  color: var(--ink);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--ink) 40%, transparent);
+  text-underline-offset: 3px;
+}
+
+.sheet-file:hover {
+  color: var(--amber);
+  text-decoration-color: var(--amber);
 }
 
 .sheet-body {
@@ -873,6 +887,23 @@ body > p {
   margin-left: auto;
   color: var(--amber-soft);
   font-weight: 700;
+}
+
+.patrol-bar .terminal-prompt {
+  margin-left: 0;
+}
+
+.terminal-label.terminal-path {
+  color: var(--field-muted);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in srgb, var(--field-muted) 50%, transparent);
+  text-underline-offset: 3px;
+  text-transform: none;
+}
+
+.terminal-label.terminal-path:hover {
+  color: var(--field-ink);
+  text-decoration-color: var(--amber-soft);
 }
 
 .terminal-command {

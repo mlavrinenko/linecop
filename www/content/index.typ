@@ -102,10 +102,17 @@
 // light both sides of a relationship in one pass.
 #let config-marks = (
   config-mark("count: total", ("lines",), "tip-count"),
-  config-mark("    lines: 20", ("default",), "tip-default-cap"),
-  config-mark("    bytes: 3000", ("default",), "tip-default-cap"),
-  config-mark("    - path: \"docs/**\"", ("docs",), "tip-docs-group"),
-  config-mark("    file: 30", ("docs",), "tip-docs-cap"),
+  config-mark(
+    "  file: { lines: 20, bytes: 3000 }",
+    ("default",),
+    "tip-default-cap",
+  ),
+  config-mark(
+    "  docs: [{ path: \"docs/**\" }]",
+    ("docs",),
+    "tip-docs-group",
+  ),
+  config-mark("  docs: { file: 30 }", ("docs",), "tip-docs-cap"),
   config-mark("      lines: 40", ("lines", "near"), "tip-lines-cap"),
   config-mark("      bytes: 2200", ("bytes",), "tip-bytes-cap"),
   config-mark(
@@ -116,21 +123,18 @@
   config-mark("    comment-block: 6", ("comments",), "tip-comments-cap"),
   config-mark("    todo: 0", ("todo",), "tip-todo-cap"),
   config-mark(
-    "    - path: \"src/generated_*.rs\"",
+    "  generated: [{ path: \"src/generated_*.rs\" }]",
     ("ignore",),
     "tip-ignore-group",
   ),
-  config-mark("  - where: generated", ("ignore",), "tip-ignore-rule"),
-  config-mark("    apply: ignore", ("ignore",), "tip-ignore-rule"),
-  config-mark("  - where: docs", ("docs",), "tip-docs-rule"),
-  config-mark("    apply: docs", ("docs",), "tip-docs-rule"),
   config-mark(
-    "  - where: languages.Rust",
-    ("lines", "bytes", "comments", "todo"),
-    "tip-source-rule",
+    "  - { where: generated, apply: ignore }",
+    ("ignore",),
+    "tip-ignore-rule",
   ),
+  config-mark("  - { where: docs, apply: docs }", ("docs",), "tip-docs-rule"),
   config-mark(
-    "    apply: source",
+    "  - { where: languages.Rust, apply: source }",
     ("lines", "bytes", "comments", "todo"),
     "tip-source-rule",
   ),
@@ -299,12 +303,17 @@
   #html.elem("div", attrs: (class: "patrol", "data-patrol": ""))[
     #html.elem("figure", attrs: (class: "sheet patrol-config"))[
       #html.elem("figcaption", attrs: (class: "sheet-bar"))[
-        #html.elem("span", attrs: (class: "sheet-label"))[.linecop.yaml]
         #html.elem("a", attrs: (
           class: "sheet-path",
           href: repository + "/tree/main/examples/landing",
-        ))[examples/landing]
-        #html.elem("span", attrs: (class: "sheet-hint"))[config]
+        ))[\[examples/landing\]]
+        #html.elem("span", attrs: (class: "sheet-prompt"))[\$]
+        #html.elem("code", attrs: (class: "sheet-command"))[
+          cat #html.elem("a", attrs: (
+            class: "sheet-file",
+            href: repository + "/blob/main/examples/landing/.linecop.yaml",
+          ))[.linecop.yaml]
+        ]
       ]
       #html.elem("pre", attrs: (class: "sheet-body"))[
         #html.elem("code")[
@@ -328,12 +337,14 @@
     ]
 
     #html.elem("figure", attrs: (class: "terminal patrol-output"))[
-      #html.elem("figcaption", attrs: (class: "terminal-bar"))[
+      #html.elem("figcaption", attrs: (class: "terminal-bar patrol-bar"))[
         #html.elem("span", attrs: (
           class: "terminal-lamp",
           "aria-hidden": "true",
-        ))[]
-        #html.elem("span", attrs: (class: "terminal-label"))[examples/landing]
+        ))[]#html.elem("a", attrs: (
+          class: "terminal-label terminal-path",
+          href: repository + "/tree/main/examples/landing",
+        ))[\[examples/landing\]]
         #html.elem("span", attrs: (class: "terminal-prompt"))[\$]
         #html.elem(
           "code",

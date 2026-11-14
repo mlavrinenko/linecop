@@ -94,7 +94,8 @@ impl FromStr for Limit {
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Config {
-    /// The config format version; must be `1`.
+    /// The config format version; defaults to `1`.
+    #[serde(default = "default_version")]
     #[schemars(extend("const" = 1))]
     pub version: u8,
     /// What the file gauge counts: `total` (default), `code` or `code-comments`.
@@ -134,6 +135,10 @@ impl Config {
             .get("file")
             .and_then(|scope| scope.message.as_deref())
     }
+}
+
+fn default_version() -> u8 {
+    1
 }
 
 fn default_base() -> CapSet {

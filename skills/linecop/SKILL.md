@@ -33,7 +33,7 @@ Trust linecop’s numbers, not `wc -l`: `count` decides the file gauge, while `c
 
 `linecop explain FILE` prints the count mode, the `default`, every matching rule with the group selector that matched and the caps it applied, and the effective caps. Reach for it when a file’s limit is not the one you expected. linecop leaves an ignored file uncapped, and the explanation still reports the rule that stopped it.
 
-- `version`: must be `1`. Old keys are errors.
+- `version`: optional, defaults to `1`. Old keys are errors.
 - `default`: the cap set every file starts from. Omitted keeps `{file: 500}`, `false` starts empty, a map replaces it. A cap is a line count or `{ lines, bytes, message }`. `false` disables one measure.
 - `restrictions`: named partial cap sets a rule overlays field by field. A changed cap owns its `message`. An omitted one falls back to `scopes.<measure>.message`, then the built-in sentence. `scopes.file.message` is the file cap’s fallback.
 - `groups`: named lists of `{ path, language }` selectors. The two keys both have to match. Entries are alternatives. `path` is a `.gitignore` line from `root`.

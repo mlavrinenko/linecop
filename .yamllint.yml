@@ -1,3 +1,7 @@
+# The landing sheet shows this fixture in its compact flow form.
+ignore: |
+  examples/landing/.linecop.yaml
+
 extends: default
 
 rules:

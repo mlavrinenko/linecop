@@ -8,7 +8,7 @@
   route: "configuration",
 )
 
-A `.linecop.yaml` file describes one tree: the cap every file starts with, the cap sets a rule can apply, and the files to ignore. The format is version 1, and unknown keys are errors.
+A `.linecop.yaml` file describes one tree: the cap every file starts with, the cap sets a rule can apply, and the files to ignore. The format is version 1, the `version` key is optional, and unknown keys are errors.
 
 == A complete file
 
@@ -69,7 +69,7 @@ hidden: false
 
 == Version
 
-`version` must be `1`. A different version is an error, and linecop rejects the old v0 keys (`limits`, `overrides`, `count_mode`, `include_hidden`). There is no migration command. The v1 shape is the only shape this binary reads.
+`version` defaults to `1`. Another value is an error, and linecop rejects the old v0 keys (`limits`, `overrides`, `count_mode`, `include_hidden`). There is no migration command. The v1 shape is the only shape this binary reads.
 
 == Count
 

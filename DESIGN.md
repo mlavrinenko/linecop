@@ -50,8 +50,8 @@ header.
 - `terminal` holds a command bar and a captured `<pre>`. The lamp is decorative,
   the command is real, and the exit badge names the code when the capture has a
   known result.
-- `sheet` is the same idea on paper. It names the config file in the bar and
-  keeps the file's line structure below.
+- `sheet` is the same idea on paper. It runs `cat` on the config file in the
+  bar and keeps the file's line structure below.
 - `patrol-line` is one line of either block. A marked line carries a step, a
   note id and a tab stop. Hover or focus lights every line with a shared step,
   dims the rest, and opens the note in `patrol-tooltip`.

@@ -1,7 +1,6 @@
 use super::{error, load_yaml};
 
 const REJECTED: &[(&str, &str, &str)] = &[
-    ("missing version", "", "version"),
     ("unsupported version", "version: 2\n", "version"),
     (
         "old limits key",
@@ -296,6 +295,7 @@ fn every_rejected_config_names_its_problem() {
 #[test]
 fn legal_cap_combinations_load() {
     let cases = [
+        "",
         "version: 1\n",
         "version: 1\ndefault: 500\n",
         "version: 1\ndefault: false\n",

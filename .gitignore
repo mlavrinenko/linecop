@@ -1,5 +1,6 @@
 /.direnv
 /target
+*.profraw
 /www/generated/
 /www/public/
 /www/.tola/

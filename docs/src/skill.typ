@@ -57,7 +57,7 @@ effective caps. Reach for it when a file's limit is not the one you expected.
 linecop leaves an ignored file uncapped, and the explanation still reports the
 rule that stopped it.
 
-- `version`: must be `1`. Old keys are errors.
+- `version`: optional, defaults to `1`. Old keys are errors.
 - `default`: the cap set every file starts from. Omitted keeps `{file: 500}`,
   `false` starts empty, a map replaces it. A cap is a line count or
   `{ lines, bytes, message }`. `false` disables one measure.
