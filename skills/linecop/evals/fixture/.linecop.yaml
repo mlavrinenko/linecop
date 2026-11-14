@@ -3,10 +3,12 @@ count: code
 default: 80
 
 restrictions:
-  docs: {file: 40}
+  docs:
+    file: 40
 
 groups:
-  markdown: [{language: Markdown}]
+  markdown:
+    - language: Markdown
 
 rules:
   - where: markdown

@@ -1,16 +1,36 @@
 # yaml-language-server: $schema=linecop-schema.json
 version: 1
 default: 500
+
 restrictions:
   source:
-    comment-block: { lines: 4, bytes: 400 }
+    comment-block:
+      lines: 4
+      bytes: 400
     comment-lines: 40
-  docs: { file: 200 }
+  docs:
+    file: 200
+
 groups:
-  review: [{ path: "REVIEW.md" }]
-  web: [{ path: "www/**" }]
-  generated: [{ path: "linecop-schema.json" }]
-rules: [{ where: review, apply: ignore }, { where: web, apply: ignore }, { where: generated, apply: ignore }, { where: languages.Rust, apply: source }, { where: languages.Markdown, apply: docs }]
+  review:
+    - path: "REVIEW.md"
+  web:
+    - path: "www/**"
+  generated:
+    - path: "linecop-schema.json"
+
+rules:
+  - where: review
+    apply: ignore
+  - where: web
+    apply: ignore
+  - where: generated
+    apply: ignore
+  - where: languages.Rust
+    apply: source
+  - where: languages.Markdown
+    apply: docs
+
 scopes:
   comment-block:
     gap: 0

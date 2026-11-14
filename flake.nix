@@ -45,6 +45,7 @@
             rust-analyzer
             tokei
             jq
+            yamllint
           ];
         };
       }

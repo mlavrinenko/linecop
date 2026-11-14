@@ -11,7 +11,7 @@ default:
 check:
     #!/usr/bin/env bash
     set -euo pipefail
-    cargo fmt --all -- --check
+    just fmt-check
     cargo clippy --workspace --all-targets -q -- -D warnings
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps -q
     log=$(mktemp)
@@ -62,6 +62,11 @@ fmt:
 # Format check (CI-friendly)
 fmt-check:
     cargo fmt --all -- --check
+    just lint-yaml
+
+# Lint YAML for flow mappings
+lint-yaml:
+    yamllint $(git ls-files '*.yml' '*.yaml')
 
 # Regenerate the JSON Schema file
 schema:

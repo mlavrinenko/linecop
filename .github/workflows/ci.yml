@@ -29,6 +29,9 @@ jobs:
 
       - uses: extractions/setup-just@v2
 
+      - name: Install yamllint
+        run: pipx install yamllint==1.37.1
+
       - name: Format check
         run: just fmt-check
 
