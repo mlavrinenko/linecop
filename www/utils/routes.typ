@@ -18,7 +18,10 @@
 #let prefix = _url-path(site-url)
 
 // An in-site href for a route, prefix included. Unknown keys fail the render.
-#let href(route) = prefix + routes.at(route)
+#let href(route) = {
+  let path = prefix + routes.at(route)
+  if path.ends-with("/") { path } else { path + "/" }
+}
 
 // An absolute URL for a route, for absolute links and Markdown copies.
 #let url(route) = site-url + routes.at(route)

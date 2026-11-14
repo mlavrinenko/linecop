@@ -19,7 +19,7 @@ enable = true
 path = "sitemap.xml"
 
 [site.header]
-no_fouc = true
+no_fouc = false
 styles = []
 scripts = []
 elements = []

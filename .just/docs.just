@@ -25,6 +25,7 @@ md: gen
 # facts changed.
 build: gen
     cd www && tola build --clean
+    python3 www/site-check.py --fix
 
 # Serve the docs locally with hot reload
 serve: gen
@@ -57,17 +58,21 @@ _md-check:
 prose:
     #!/usr/bin/env bash
     set -euo pipefail
-    dirs=()
+    targets=()
     for dir in docs/src www/content www/utils; do
-        [ -d "$dir" ] && dirs+=("$dir")
+        [ -d "$dir" ] && targets+=("$dir")
     done
-    vale --no-global --config=.config/vale.ini "${dirs[@]}"
+    if [ -f www/templates/layout.typ ]; then
+        targets+=("www/templates/layout.typ")
+    fi
+    vale --no-global --config=.config/vale.ini "${targets[@]}"
 
 # The docs gate: build, validate, Markdown drift and prose
 check: gen
     #!/usr/bin/env bash
     set -euo pipefail
     (cd www && tola build --clean)
+    python3 www/site-check.py --fix
     (cd www && tola validate)
     just docs::_md-check
     just docs::prose

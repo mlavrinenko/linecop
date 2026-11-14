@@ -227,6 +227,9 @@ fmt-typst:
         [ "${#files[@]}" -gt 0 ] || continue
         typstyle -i "${files[@]}"
     done
+    if [ -f www/templates/layout.typ ]; then
+        typstyle -i www/templates/layout.typ
+    fi
 
 # Check the Typst formatting without writing changes
 fmt-typst-check:
@@ -239,3 +242,6 @@ fmt-typst-check:
         [ "${#files[@]}" -gt 0 ] || continue
         typstyle --check "${files[@]}"
     done
+    if [ -f www/templates/layout.typ ]; then
+        typstyle --check www/templates/layout.typ
+    fi
