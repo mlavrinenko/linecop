@@ -14,6 +14,8 @@ concurrency:
 env:
   CARGO_TERM_COLOR: always
 
+# Actions are pinned: first-party actions to immutable release tags, third-party
+# actions to commit SHAs.
 jobs:
   check:
     name: Check, Lint, Test
@@ -21,25 +23,31 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
-      - uses: dtolnay/rust-toolchain@stable
+      # `just check` includes the docs gate, which needs tola, typlite and Vale
+      # from the flake's dev shell. The whole job runs inside that shell, so CI
+      # reads the same tool versions a developer does.
+      - uses: DeterminateSystems/nix-installer-action@ef8a148080ab6020fd15196c2084a2eea5ff2d25  # v22
+
+      - uses: nix-community/cache-nix-action@7df957e333c1e5da7721f60227dbba6d06080569  # v7
         with:
-          components: clippy, rustfmt
+          primary-key: nix-${{ runner.os }}-${{ hashFiles('**/flake.lock', '**/*.nix') }}
+          restore-prefixes-first-match: nix-${{ runner.os }}-
+          gc-max-store-size-linux: 5G
+          purge: true
+          purge-prefixes: nix-${{ runner.os }}-
+          purge-created: 0
+          purge-primary-key: never
 
-      - uses: Swatinem/rust-cache@v2
+      # tola publishes prebuilt binaries to its own Cachix cache. No token:
+      # the job only substitutes from it, and Vale and typst2vast build from
+      # source on a cache miss.
+      - uses: cachix/cachix-action@5f2d7c5294214f71b873db4b969586b980625e71  # v17
+        with:
+          name: tola
+          skip-push: true
 
-      - uses: extractions/setup-just@v2
-
-      - name: Install yamllint
-        run: pipx install yamllint==1.37.1
-
-      - name: Format check
-        run: just fmt-check
-
-      - name: API docs and doctests
-        run: just docs
-
-      - name: Clippy + tests + docs + file size
-        run: just check
+      - name: Check, lint, test and build the docs
+        run: nix develop --command just check
 
   coverage:
     name: Coverage
