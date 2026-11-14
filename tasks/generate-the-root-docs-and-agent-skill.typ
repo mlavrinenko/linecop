@@ -5,7 +5,7 @@
   kind: "docs",
   difficulty: 4,
   tags: ("docs", "stateless"),
-  status: wip(2026, 11, 14),
+  status: done(2026, 11, 14),
 )
 
 = AS-IS

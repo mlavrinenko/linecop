@@ -10,6 +10,8 @@ restrictions:
     comment-lines: 40
   docs:
     file: 200
+  doc_source:
+    file: 400
 
 groups:
   review:
@@ -18,6 +20,8 @@ groups:
     - path: "www/**"
   generated:
     - path: "linecop-schema.json"
+  doc_source:
+    - path: "docs/**"
 
 rules:
   - where: review
@@ -26,6 +30,8 @@ rules:
     apply: ignore
   - where: generated
     apply: ignore
+  - where: doc_source
+    apply: doc_source
   - where: languages.Rust
     apply: source
   - where: languages.Markdown

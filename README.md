@@ -1,10 +1,10 @@
+<!-- Generated from docs/src/readme.typ by `just docs md`. Do not edit; edit the source. -->
+
 # linecop
 
-[![CI](https://github.com/mlavrinenko/linecop/actions/workflows/ci.yml/badge.svg)](https://github.com/mlavrinenko/linecop/actions/workflows/ci.yml)
-[![crates.io](https://img.shields.io/crates/v/linecop.svg)](https://crates.io/crates/linecop)
+[<img src="https://github.com/mlavrinenko/linecop/actions/workflows/ci.yml/badge.svg" alt="CI" />](https://github.com/mlavrinenko/linecop/actions/workflows/ci.yml) [<img src="https://img.shields.io/crates/v/linecop.svg" alt="crates.io" />](https://crates.io/crates/linecop)
 
-Language-aware file size linter. It patrols your code base for per-language
-line limits, counted by [tokei](https://github.com/XAMPPRocky/tokei).
+Language-aware file size linter. It patrols your code base for per-language line limits, counted by [tokei](https://github.com/XAMPPRocky/tokei).
 
 ## Installation
 
@@ -13,7 +13,7 @@ cargo install linecop
 nix run github:mlavrinenko/linecop
 ```
 
-Prebuilt Linux and macOS binaries are on the [releases page](https://github.com/mlavrinenko/linecop/releases).
+Prebuilt binaries for `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `x86_64-apple-darwin` and `aarch64-apple-darwin` are on the [releases page](https://github.com/mlavrinenko/linecop/releases). The [installation page](https://mlavrinenko.github.io/linecop/install/) covers each path.
 
 ## GitHub Actions
 
@@ -22,11 +22,20 @@ Prebuilt Linux and macOS binaries are on the [releases page](https://github.com/
   with: { paths: src/, args: --top 10 }
 ```
 
-The composite action installs and verifies the release binary, runs `--format
-json`, annotates over rows as errors and near rows as warnings, and writes a
-step summary. Inputs are `paths`, `args`, `version` and `working-directory`;
-`violations` counts files over. It exits `1` on a violation, `2` on failure, and
-fails on Windows with a WSL hint.
+The composite action installs and verifies the release binary, runs `--format json`, annotates over rows as errors and near rows as warnings, and writes a step summary.
+
+| Input | Description |
+| --- | --- |
+| `paths` | Path to scan, relative to the working directory. Default: `.`. |
+| `args` | Extra linecop arguments, whitespace-separated. Do not pass --format or --quiet. |
+| `version` | Release tag to install, e.g. v0.9.0. Defaults to the action ref; set it for @main and SHA pins. |
+| `working-directory` | Directory to run linecop from, relative to the workspace. Default: `.`. |
+
+| Output | Description |
+| --- | --- |
+| `violations` | Number of files over their limits. |
+
+It exits `1` on a violation, `2` on failure, and fails on Windows with a WSL hint.
 
 ## Usage
 
@@ -35,48 +44,35 @@ linecop [PATH] [OPTIONS]  |  linecop [PATH] <COMMAND>
 linecop explain <FILE> [OPTIONS]
 ```
 
-**Options:**
+### Options
 
 | Option | Description |
-|--------|-------------|
+| --- | --- |
 | `-c, --config <FILE>` | Config file path, or `-` for stdin (default: auto-detected) |
-| `--config-search <repo\|root>` | How far up to look for the config. `repo` (default) stops at the repository root, `root` walks to the filesystem root |
-| `--no-config` | Skip discovery and use the built-in 500-line default without the warning |
+| `--config-search <repo\|root>` | Where to stop looking for a config. `repo` (default) stops at the repository root; `root` walks to the filesystem root |
+| `--no-config` | Skip discovery and use the built-in 500-line default, without the warning |
 | `--limit <[LANG=]LINES>` | Append a rule. Bare caps every file, `LANG=` caps one language; repeatable |
-| `--ignore <PATTERN>` | Append a `.gitignore` ignore rule from the config's root; repeatable |
+| `--ignore <PATTERN>` | Append a `.gitignore` ignore rule from the config’s root; repeatable |
 | `--count <total\|code\|code-comments>` | Count mode, overriding `count` |
 | `-q, --quiet` | Suppress output (exit code only) |
 | `--format <text\|json\|paths>` | Output format (default: `text`) |
-| `--baseline <PERCENT>` | Report files at or above this percentage of their limit, 1-100 (default: `100`) |
+| `--baseline <PERCENT>` | Report files at or above this percentage of their limit, 1 to 100 (default: `100`) |
 | `--top <N>` | Show the N files with the least headroom, worst first. `--baseline` still decides the exit code |
-| `--hidden` | Scan dot-prefixed files and directories (overrides `hidden`) |
+| `--hidden` | Scan dot-prefixed files and directories, overriding `hidden` |
 | `--color <auto\|always\|never>` | Control color output |
 | `--no-config-warning` | Suppress the warning when no config file is found |
 
-`init` writes `version: 1` and `default: 500`, `schema` prints the JSON Schema,
-and `explain` prints the count mode, each matching rule and its group selector,
-then the final caps. Ignored and capless files say so; a bad path exits `2`.
+`init` writes `version: 1` and `default: 500`, `schema` prints the JSON Schema, and `explain` prints the count mode, each matching rule and its group selector, then the final caps. Ignored and capless files say so; a bad path exits `2`.
 
-```text
-src/generated/big.rs  Rust
-  count: total
-  default: file.lines = 500
-  rule 2: where languages.Rust && generated -> hardcore
-    matched generated: path "src/generated_*.rs"
-    hardcore: file.lines = 100
-  effective: file.lines = 100
-```
-
-`--limit` and `--ignore` append rules after the config's; a bare `--limit` lands
-before named ones, a config `ignore` still stops the file, and bad values exit `2`.
+`--limit` and `--ignore` append rules after the config’s; a bare `--limit` lands before named ones, a config `ignore` still stops the file, and bad values exit `2`.
 
 ### Exit codes
 
 | Code | Meaning |
-|------|---------|
+| --- | --- |
 | `0` | No file exceeds its limit |
-| `1` | Violations found. The codebase needs attention |
-| `2` | Operational error. The check never ran: malformed or unreadable config, unknown language, invalid pattern, missing scan path, I/O failure, bad CLI arguments |
+| `1` | Violations found; the codebase needs attention |
+| `2` | Operational error; the check never ran. Malformed or unreadable config, unknown language, invalid pattern, missing scan path, I/O failure or bad CLI arguments |
 
 ### Examples
 
@@ -85,14 +81,11 @@ linecop --baseline 90                 # warn at 90% of every cap
 linecop --baseline 90 --top 10        # the ten closest files, worst first
 ```
 
-`--top` ranks capped files by worst gauge, overage and path; `---` marks over,
-`~~~` near, `--baseline` sets the exit code, `--format paths` is rejected, and JSON adds a `status`.
+`--top` ranks capped files by worst gauge, overage and path; `---` marks over, `~~~` near, `--baseline` sets the exit code, `--format paths` is rejected, and JSON adds a `status`.
 
 ## Library
 
-`run` checks a path, `explain` renders one file's caps, and `check_content`
-checks a buffer. The stable API is those, `config`, `CheckReport`, `FileReport`,
-`Gauge`, `ScopeGauge`, `Format` and `report::print`; `cargo doc --open` has the rest.
+`run` checks a path, `explain` renders one file’s caps, and `check_content` checks a buffer. The stable API is those, `config`, `CheckReport`, `FileReport`, `Gauge`, `ScopeGauge`, `Format` and `report::print`. Run `cargo doc --open` for the rest; the [library page](https://mlavrinenko.github.io/linecop/library/) covers usage.
 
 ```rust
 let report = linecop::check_content(path, source, &config, None, 100)?;
@@ -100,100 +93,43 @@ let report = linecop::check_content(path, source, &config, None, 100)?;
 
 ## Configuration
 
-linecop reads the nearest `.linecop.yaml` or `.config/linecop.yaml`, walking up
-to the repository root. `--config-search root` goes to `/`, and `--config` skips the search.
+linecop reads the nearest `.linecop.yaml` or `.config/linecop.yaml`, walking up to the repository root. `--config-search root` goes to the filesystem root, and `--config` skips the search.
 
 ```yaml
 version: 1
-count: total                    # total | code | code-comments
+count: total
 default:
-  file: { lines: 500, bytes: 40000, message: split this file }
-  comment-block: 4
-  comment-lines: 40
-
+  file: 500
 restrictions:
-  source: { comment-block: { lines: 4, bytes: 400 }, comment-lines: 40 }
-  docs: { file: 200 }
-  generated: { file: { lines: 1000, message: regenerate } }
-
+  source:
+    comment-block: 4
+    comment-lines: 40
+  docs:
+    file: 200
 groups:
-  generated: [{ path: "src/generated_*.rs" }]
-  markdown: [{ language: Markdown }]
-  vendored: [{ path: "vendor/**" }]
-
+  generated:
+    - path: "src/generated_*.rs"
 rules:
-  - { where: vendored, apply: ignore }
-  - { where: generated, apply: [source, generated] }
-  - { where: "languages.Rust && !generated", apply: source }
-  - { where: markdown, apply: docs }
-
-scopes:
-  comment-block: { gap: 0, message: split that comment }
-  todo: { select: comment-block, contains: TODO, gap: 0, message: too many TODOs }
-
-hidden: false                   # scan dot-prefixed paths
+  - where: generated
+    apply: ignore
+  - where: languages.Markdown
+    apply: docs
 ```
 
-```text
-default -> rule 1 -> rule 2 -> ... -> effective caps
-   each match overlays its restriction; `ignore` stops the file for good
-```
-
-`version: 1` is required and unknown keys are rejected. `default` is the base
-every file starts from; omitted keeps `{file: 500}`, `false` starts empty, and a
-map replaces it. A cap is a line count or `{ lines, bytes, message }`, and
-`false` disables one measure. `count` decides the file gauge; `comment-lines`
-counts the full-line comments tokei sees, independent of it.
-
-A group is a list of selectors; `path` and `language` in one selector are AND,
-and entries are OR. `path` is a positive `.gitignore` line from `root`, and
-`language` is a [tokei name](https://github.com/XAMPPRocky/tokei#supported-languages)
-in any case. Names match `[A-Za-z_][A-Za-z0-9_]*`; `languages`, `true` and `false` are reserved.
-
-A rule's `where` is a boolean expression over group names and
-`languages.<name>`, with `&&`, `||`, `!` and parentheses. Write symbols as
-`CSharp`, `CPlusPlus` and `PlainText`. Rules run in order, each match overlays
-its restriction field by field, the later value wins, and `ignore` stops.
-
-A restriction is a partial cap set; unset fields keep the `default` or an
-earlier rule's value. A changed cap owns its `message`, and an omitted one
-falls back to `scopes.<measure>.message`, then the built-in sentence.
-`scopes.file.message` is the file cap's fallback.
-
-`scopes.<name>` tunes a built-in `comment-block` (one gauge per block, lines
-and bytes) or `comment-lines` (one per file, lines only), or defines a custom
-measure with `select`, an optional case-sensitive `contains`, `gap` for blocks
-and a required `message`. `contains` filters nodes before gap merging, and an
-unknown name is an error. A comment cap outside the comment-cap table exits `2`.
-
-`root` names the tree the config describes, from the config's directory;
-selectors match from it and a bare `linecop` scans it. Dot-paths need
-`hidden: true` or `--hidden`, and VCS metadata stays excluded.
-
-### Config in `.config/`
-
-```yaml
-# .config/linecop.yaml
-root: ..
-default: { file: 500 }
-restrictions:
-  docs: { file: 200 }
-groups: { changelog: [{ path: "CHANGELOG.md" }] }
-rules:
-  - { where: languages.Markdown, apply: docs }
-  - { where: changelog, apply: ignore }
-```
-
-Patterns and a bare `linecop` follow `root`.
+`version: 1` is required and unknown keys are rejected. A cap is a line count or `{ lines, bytes, message }`, and `false` disables a measure. Rules run in order; each match overlays its restriction on the `default`, and `ignore` stops the file. A group holds `path` and `language` selectors; both keys in one selector have to match, and entries are alternatives. The [configuration page](https://mlavrinenko.github.io/linecop/configuration/) covers scopes, `root`, `hidden` and every key; the [schema page](https://mlavrinenko.github.io/linecop/schema/) has the JSON Schema.
 
 ## Agent skill
 
-[`skills/linecop`](skills/linecop/SKILL.md) teaches an agent to check headroom with `--baseline` before growing a file.
+[`skills/linecop`](skills/linecop/SKILL.md) teaches an agent to check headroom with `--baseline` before growing a file. The [skill page](https://mlavrinenko.github.io/linecop/skill/) covers installation.
+
+## Docs
+
+The [docs site](https://mlavrinenko.github.io/linecop/) covers [installation](https://mlavrinenko.github.io/linecop/install/), [usage](https://mlavrinenko.github.io/linecop/usage/), [configuration](https://mlavrinenko.github.io/linecop/configuration/), [schema](https://mlavrinenko.github.io/linecop/schema/), the [library API](https://mlavrinenko.github.io/linecop/library/), the [GitHub Action](https://mlavrinenko.github.io/linecop/action/), the [agent skill](https://mlavrinenko.github.io/linecop/skill/) and the [changelog](https://mlavrinenko.github.io/linecop/changelog/).
 
 ## Contributing
 
-See [CONTRIBUTING.md](CONTRIBUTING.md) for coding conventions and guidelines.
+See [CONTRIBUTING.md](CONTRIBUTING.md) for conventions, the gates and the release process.
 
 ## License
 
-[MIT](LICENSE)
+[MIT](LICENSE).
