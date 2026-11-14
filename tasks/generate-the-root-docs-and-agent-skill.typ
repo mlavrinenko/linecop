@@ -10,7 +10,7 @@
 
 = AS-IS
 
-+ `README.md`, `CONTRIBUTING.md`, `AGENT.md` and `skills/linecop/SKILL.md` are edited by hand.
++ `README.md`, `CONTRIBUTING.md`, `AGENTS.md` and `skills/linecop/SKILL.md` are edited by hand.
 + 🔴 They drift from the CLI, the action and the config.
 
 

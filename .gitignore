@@ -1,4 +1,5 @@
 /.direnv
 /target
-!AGENT.md
-!CLAUDE.md
+/www/generated/
+/www/public/
+/www/.tola/
