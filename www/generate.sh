@@ -25,13 +25,14 @@ export SOURCE_DATE_EPOCH=1704067200
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
 OUT="$SCRIPT_DIR/generated"
-FIX="$SCRIPT_DIR/fixtures"
+FIX="$SCRIPT_DIR/fixtures/patrol"
 BIN="$REPO/target/debug/linecop"
 
 cd "$REPO"
 
 # The debug binary keeps the docs build cheap: every capture here is --version,
-# --help, init, schema or a two-file scan, and none depends on optimisation.
+# --help, init, schema, a short scan or one explain, and none depends on
+# optimisation.
 cargo build -q
 
 rm -rf "$OUT"
@@ -48,19 +49,49 @@ trap 'rm -rf "$tmp"' EXIT
 (cd "$tmp" && "$BIN" init >/dev/null)
 cp "$tmp/.linecop.yaml" "$OUT/init.yaml"
 
-# A scan over a stable fixture: one file over its cap, one near it. The
-# fixture config anchors on its own directory, so the paths in the capture are
+# The fixture runs from its own directory so every path in a capture is
 # project-relative. Exit 1 means "files over the limit", the point of the
-# capture; anything above that is a real failure.
+# captures; anything above that is a real failure.
 status=0
-"$BIN" -c "$FIX/.linecop.yaml" --top 5 "$FIX" >"$OUT/scan.txt" || status=$?
+(cd "$FIX" && "$BIN" --top 5 --baseline 85 . >"$OUT/scan.txt") || status=$?
 [ "$status" -le 1 ] || exit "$status"
 
-"$BIN" -c "$FIX/.linecop.yaml" explain "$FIX/big.rs" >"$OUT/explain.txt"
+status=0
+(cd "$FIX" && "$BIN" --top 5 --baseline 85 --format json . >"$OUT/scan.json") || status=$?
+[ "$status" -le 1 ] || exit "$status"
+jq 'map(.path |= ltrimstr("./"))' "$OUT/scan.json" >"$OUT/scan.json.tmp"
+mv "$OUT/scan.json.tmp" "$OUT/scan.json"
+jq .[0] "$OUT/scan.json" >"$OUT/json-excerpt.json"
+
+status=0
+(cd "$FIX" && "$BIN" --baseline 85 . >"$OUT/baseline.txt") || status=$?
+[ "$status" -le 1 ] || exit "$status"
+
+status=0
+(cd "$FIX" && "$BIN" --format paths . >"$OUT/paths.txt") || status=$?
+[ "$status" -le 1 ] || exit "$status"
+
+(cd "$FIX" && "$BIN" explain src/checkout.rs >"$OUT/explain.txt")
+
+# A stated excerpt of the generated schema is a capture too: the page links to
+# the real file and shows the version, count and root shape without copying
+# every definition into Typst.
+jq '{
+  "$schema": .["$schema"],
+  title: .title,
+  description: .description,
+  type: .type,
+  properties: {
+    version: .properties.version,
+    count: .properties.count,
+    root: .properties.root
+  },
+  "$defs": { Count: .["$defs"].Count }
+}' "$OUT/schema.json" >"$OUT/schema-excerpt.json"
 
 # A capture shows what any reader's linecop prints, never a path on this
-# machine: cut the repo prefix where one slipped in.
-sed -i "s|$REPO/||g" "$OUT/scan.txt" "$OUT/explain.txt"
+# machine: cut the leading ./ the scan adds.
+sed -i 's|^\./||; s| \./| |g' "$OUT/scan.txt" "$OUT/baseline.txt" "$OUT/paths.txt" "$OUT/explain.txt"
 
 # And refuse a capture that still names this machine, naming the file and line.
 needles=()

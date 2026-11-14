@@ -1,0 +1,34 @@
+# A small patrol for the docs captures. The limits are deliberately low so
+# each status fits in a few lines; the site quotes this scan verbatim.
+version: 1
+count: total
+default: 40
+
+restrictions:
+  source:
+    file:
+      lines: 20
+      message: split the module
+    comment-block: 4
+    comment-lines: 12
+  docs:
+    file: 12
+
+groups:
+  docs:
+    - path: "docs/**"
+  generated:
+    - path: "src/generated_*.rs"
+
+rules:
+  - where: generated
+    apply: ignore
+  - where: docs
+    apply: docs
+  - where: languages.Rust
+    apply: source
+
+scopes:
+  comment-block:
+    gap: 0
+    message: compact or move the comment
