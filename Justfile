@@ -2,6 +2,9 @@
 
 set quiet
 
+# The docs site, its Markdown renders and the prose gate
+mod docs '.just/docs.just'
+
 # List available recipes
 default:
     @just --list
@@ -19,9 +22,10 @@ check:
     cargo test --workspace -q >"$log" 2>&1 || { cat "$log"; exit 1; }
     cargo test --workspace -q --doc >"$log" 2>&1 || { cat "$log"; exit 1; }
     cargo run -q -- --quiet || { cargo run -q --; exit 1; }
+    just docs::check
 
 # Build the API docs with warnings denied, then run the doctests
-docs:
+api-docs:
     RUSTDOCFLAGS="-D warnings" cargo doc --workspace --no-deps -q
     cargo test --workspace -q --doc
 
@@ -58,10 +62,12 @@ cover:
 # Format code
 fmt:
     cargo fmt --all
+    just fmt-typst
 
 # Format check (CI-friendly)
 fmt-check:
     cargo fmt --all -- --check
+    just fmt-typst-check
     just lint-yaml
 
 # Lint YAML for flow mappings
@@ -209,3 +215,27 @@ release VERSION *FLAGS:
     git push --quiet origin "refs/tags/$tag" \
         || { git tag -d "$tag" >/dev/null; refuse "origin rejected the push of '$tag'" "re-run just release $version"; }
     echo "pushed '$tag'; follow it with: gh run list --workflow release.yml --limit 1"
+
+# Format the Typst sources; a directory with no .typ file is skipped
+fmt-typst:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shopt -s globstar nullglob
+    for dir in docs/src www/content www/utils; do
+        [ -d "$dir" ] || continue
+        files=("$dir"/**/*.typ)
+        [ "${#files[@]}" -gt 0 ] || continue
+        typstyle -i "${files[@]}"
+    done
+
+# Check the Typst formatting without writing changes
+fmt-typst-check:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    shopt -s globstar nullglob
+    for dir in docs/src www/content www/utils; do
+        [ -d "$dir" ] || continue
+        files=("$dir"/**/*.typ)
+        [ "${#files[@]}" -gt 0 ] || continue
+        typstyle --check "${files[@]}"
+    done
