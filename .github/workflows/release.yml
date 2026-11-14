@@ -65,10 +65,21 @@ jobs:
       - name: Rename binary
         run: cp target/${{ matrix.target }}/release/linecop linecop-${{ matrix.target }}
 
+      - name: Write checksum
+        run: |
+          file="linecop-${{ matrix.target }}"
+          if command -v sha256sum >/dev/null 2>&1; then
+            sha256sum "$file" > "$file.sha256"
+          else
+            shasum -a 256 "$file" > "$file.sha256"
+          fi
+
       - uses: actions/upload-artifact@v4
         with:
           name: linecop-${{ matrix.target }}
-          path: linecop-${{ matrix.target }}
+          path: |
+            linecop-${{ matrix.target }}
+            linecop-${{ matrix.target }}.sha256
 
   publish:
     name: Publish to crates.io

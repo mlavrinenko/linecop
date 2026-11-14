@@ -1,0 +1,167 @@
+name: linecop
+description: Check files against linecop limits and annotate over and near rows.
+
+inputs:
+  paths:
+    description: Path to scan, relative to the working directory.
+    required: false
+    default: "."
+  args:
+    description: Extra linecop arguments, whitespace-separated. Do not pass --format or --quiet.
+    required: false
+    default: ""
+  version:
+    description: Release tag to install, e.g. v0.9.0. Defaults to the action ref; set it for @main and SHA pins.
+    required: false
+    default: ""
+  working-directory:
+    description: Directory to run linecop from, relative to the workspace.
+    required: false
+    default: "."
+
+outputs:
+  violations:
+    description: Number of files over their limits.
+    value: ${{ steps.check.outputs.violations }}
+
+runs:
+  using: composite
+  steps:
+    - name: Install linecop
+      shell: bash
+      env:
+        LINECOP_VERSION: ${{ inputs.version }}
+        LINECOP_ACTION_REF: ${{ github.action_ref }}
+        LINECOP_REPOSITORY: ${{ github.action_repository }}
+      run: bash "$GITHUB_ACTION_PATH/scripts/install-linecop.sh"
+
+    - name: Check
+      id: check
+      shell: bash
+      working-directory: ${{ inputs.working-directory }}
+      env:
+        LINECOP_PATHS: ${{ inputs.paths }}
+        LINECOP_ARGS: ${{ inputs.args }}
+      run: |
+        set -euo pipefail
+
+        if printf '%s' "${LINECOP_ARGS:-}" | grep -Eq '(^|[[:space:]])(-q|--quiet|--format)([[:space:]=]|$)'; then
+          echo "::error title=linecop::the action already passes --format json; drop --quiet and --format from args" >&2
+          exit 2
+        fi
+
+        paths=()
+        [ -n "${LINECOP_PATHS:-}" ] && read -r -a paths <<< "$LINECOP_PATHS"
+        args=()
+        [ -n "${LINECOP_ARGS:-}" ] && read -r -a args <<< "$LINECOP_ARGS"
+
+        report="${RUNNER_TEMP:-${TMPDIR:-/tmp}}/linecop-report.json"
+        status=0
+        linecop "${paths[@]}" "${args[@]}" --format json >"$report" || status=$?
+
+        if [ "$status" -eq 2 ]; then
+          echo "::error title=linecop::linecop could not run; see the step log above" >&2
+          exit 2
+        fi
+        if [ ! -s "$report" ]; then
+          echo "::error title=linecop::linecop wrote no report (exit $status)" >&2
+          exit 2
+        fi
+
+        jq -r '
+          def esc: tostring | gsub("%"; "%25") | gsub("\r"; "%0D") | gsub("\n"; "%0A");
+          def attr: esc | gsub(":"; "%3A") | gsub(","; "%2C");
+          def pct($count; $limit): (($count * 100 / $limit) | floor);
+
+          def command($kind; $file; $start; $end; $body):
+            "::\($kind) file=\($file | attr)"
+            + (if $start != null then ",line=\($start)" else "" end)
+            + (if $end != null then ",endLine=\($end)" else "" end)
+            + ",title=linecop::\($body | esc)";
+
+          def file_rows($file):
+            [
+              (if $file.lines != null then
+                ($file.lines) as $count | ($file.limit) as $limit
+                | if $count > $limit then
+                    command("error"; $file.path; null; null;
+                      "\($file.path): \($count) lines (limit \($limit), +\($count - $limit) over)"
+                      + (if $file.message then "; \($file.message)" else "" end))
+                  elif $count >= $file["baseline-limit"] then
+                    command("warning"; $file.path; null; null;
+                      "\($file.path): \($count) lines (limit \($limit), \(pct($count; $limit))% of limit)"
+                      + (if $file.message then "; \($file.message)" else "" end))
+                  else empty end
+              else empty end),
+              (if $file.bytes != null then
+                ($file.bytes) as $count | ($file.max_bytes) as $limit
+                | if $count > $limit then
+                    command("error"; $file.path; null; null;
+                      "\($file.path): \($count) bytes (max_bytes \($limit), +\($count - $limit) over)"
+                      + (if $file.message then "; \($file.message)" else "" end))
+                  elif $count >= $file["baseline-max-bytes"] then
+                    command("warning"; $file.path; null; null;
+                      "\($file.path): \($count) bytes (max_bytes \($limit), \(pct($count; $limit))% of limit)"
+                      + (if $file.message then "; \($file.message)" else "" end))
+                  else empty end
+              else empty end)
+            ];
+
+          def scope_detail($scope):
+            [
+              (if $scope.count != null then
+                if $scope.count > $scope.limit then
+                  "\($scope.count) lines (limit \($scope.limit), +\($scope.count - $scope.limit) over)"
+                else
+                  "\($scope.count) lines (limit \($scope.limit), \(pct($scope.count; $scope.limit))% of limit)"
+                end
+              else empty end),
+              (if $scope.bytes != null then
+                if $scope.bytes > $scope.max_bytes then
+                  "\($scope.bytes) bytes (max_bytes \($scope.max_bytes), +\($scope.bytes - $scope.max_bytes) over)"
+                else
+                  "\($scope.bytes) bytes (max_bytes \($scope.max_bytes), \(pct($scope.bytes; $scope.max_bytes))% of limit)"
+                end
+              else empty end)
+            ] | join(", ");
+
+          def scope_rows($file):
+            [
+              $file.scopes[]?
+              | select(.status != "ok")
+              | command(
+                  (if .status == "over" then "error" else "warning" end);
+                  $file.path;
+                  .start;
+                  .end;
+                  "\($file.path)" + (if .start != null then ":\(.start)-\(.end)" else "" end)
+                  + ": \(.scope) " + scope_detail(.)
+                  + (if .message != "" then "; \(.message)" else "" end))
+            ];
+
+          .[] as $file | (file_rows($file) + scope_rows($file))[]
+        ' "$report"
+
+        if [ -n "${GITHUB_STEP_SUMMARY:-}" ]; then
+          jq -r '
+            def cell: tostring | gsub("\\|"; "\\|") | gsub("\n"; " ");
+            def detail:
+              ([ (if .lines != null then "\(.lines)/\(.limit) lines" else empty end),
+                 (if .bytes != null then "\(.bytes)/\(.max_bytes) bytes" else empty end),
+                 (if (.scopes | length) > 0 then (.scopes | map(.scope) | join(", ")) else empty end)
+               ] | join("; "));
+            if length == 0 then
+              "## linecop\n\nAll files within size limits.\n"
+            else
+              "## linecop\n\n**\([.[] | select(.status == "over")] | length) over**, \([.[] | select(.status == "near")] | length) near, \(length) selected.\n\n| File | Language | Status | Detail |\n| --- | --- | --- | --- |\n"
+              + ([.[] | "| `\(.path | cell)` | \(.language | cell) | \(.status | cell) | \(detail | cell) |"] | join("\n"))
+              + "\n"
+            end
+          ' "$report" >>"$GITHUB_STEP_SUMMARY"
+        fi
+
+        violations=$(jq '[.[] | select(.status == "over")] | length' "$report")
+        if [ -n "${GITHUB_OUTPUT:-}" ]; then
+          echo "violations=$violations" >>"$GITHUB_OUTPUT"
+        fi
+        exit "$status"

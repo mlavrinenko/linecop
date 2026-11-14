@@ -1,0 +1,50 @@
+name: Action smoke
+
+on:
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+  workflow_dispatch: ~
+
+concurrency:
+  group: action-smoke
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: Run the local action
+    if: github.event_name == 'workflow_dispatch' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      # Release assets exist only after a release, so the smoke test follows
+      # the Release workflow and installs the newest tag it just published.
+      - name: Resolve the latest release
+        id: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: echo "tag=$(gh release view --json tagName --jq .tagName)" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ steps.release.outputs.tag }}
+
+      - name: Run the action on the fixture
+        id: linecop
+        uses: ./
+        continue-on-error: true
+        with:
+          paths: tests/fixtures/action
+          args: --top 5
+          version: ${{ steps.release.outputs.tag }}
+
+      - name: Check the result
+        env:
+          OUTCOME: ${{ steps.linecop.outcome }}
+          VIOLATIONS: ${{ steps.linecop.outputs.violations }}
+        run: |
+          test "$OUTCOME" = failure
+          test "$VIOLATIONS" = 1
+          grep -q '1 over' "$GITHUB_STEP_SUMMARY"
