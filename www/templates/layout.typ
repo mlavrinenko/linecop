@@ -3,25 +3,15 @@
 // of the routes.
 #import "/templates/tola.typ": wrap-page
 #import "/utils/routes.typ": href, routes, site-url
-#import "/utils/site.typ": page-nav, rail, rail-toggle, version
-
-#let _nav = (
-  ("usage", "Manual"),
-  ("install", "Install"),
-)
-
-#let _footer-nav = (
-  ("usage", "Usage"),
-  ("configuration", "Configuration"),
-  ("action", "Action"),
-  ("changelog", "Changelog"),
+#import "/utils/site.typ": (
+  author, copyright, manual-menu, page-nav, rail, rail-toggle, version,
 )
 
 #let page = wrap-page(
   head: m => {
     let route = m.at("route", default: "index")
     let is-index = route == "index"
-    let title = if is-index { "linecop: file size control" } else {
+    let title = if is-index { "linecop: finds files over their limits" } else {
       m.at("title") + " · linecop"
     }
     html.elem("meta", attrs: (charset: "utf-8"))
@@ -62,6 +52,12 @@
       "rel": "stylesheet",
       "href": "/assets/styles/site.css",
     ))
+    if is-index {
+      html.elem("script", attrs: (
+        src: "/assets/scripts/landing.js",
+        defer: "defer",
+      ))[]
+    }
   },
   view: (body, m) => {
     let route = m.at("route", default: "index")
@@ -81,12 +77,13 @@
               ))
               #html.elem("span", attrs: (class: "brand-name"))[linecop]
             ]
-            #html.elem("span", attrs: (class: "brand-note"))[file size control]
+            #html.elem("span", attrs: (class: "brand-note"))[
+              finds files over their limits
+            ]
           ]
           #html.elem("nav", attrs: (class: "topnav", "aria-label": "Primary"))[
-            #for (key, text) in _nav {
-              html.elem("a", attrs: (href: href(key)))[#text]
-            }
+            #manual-menu(route)
+            #html.elem("a", attrs: (href: href("install")))[Install]
             #html.elem("a", attrs: (
               href: "https://github.com/mlavrinenko/linecop",
             ))[GitHub]
@@ -128,30 +125,7 @@
       ]
       #html.elem("footer", attrs: (class: "foot"))[
         #html.elem("div", attrs: (class: "foot-inner"))[
-          #html.elem("div")[
-            #html.elem("a", attrs: (
-              class: "foot-brand",
-              href: href("index"),
-            ))[linecop]
-            #html.elem(
-              "p",
-            )[Patrols your code base to enforce line count limits.]
-          ]
-          #html.elem("nav", attrs: (
-            class: "foot-links",
-            "aria-label": "Footer",
-          ))[
-            #for (key, text) in _footer-nav {
-              html.elem("a", attrs: (href: href(key)))[#text]
-            }
-            #html.elem("a", attrs: (
-              href: "https://github.com/mlavrinenko/linecop",
-            ))[GitHub]
-          ]
-        ]
-        #html.elem("div", attrs: (class: "foot-bottom"))[
-          #html.elem("span")[MIT / linecop v#version]
-          #html.elem("span")[Static pages generated from Typst sources]
+          #html.elem("p")[© #author · #copyright]
         ]
       ]
     ]

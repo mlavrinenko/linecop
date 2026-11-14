@@ -1,0 +1,8 @@
+# The landing workbench. The run shows every kind of cap at once: a line cap,
+# a byte cap, two comment scopes, a path group, an ignore rule and the default.
+[[case]]
+args = ["--baseline", "85", "."]
+exit = 1
+expect = "scan.txt"
+capture = "landing.ansi"
+color = true

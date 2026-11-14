@@ -1,13 +1,16 @@
 // Shared site data and the small pieces the pages compose: the manual rail,
-// the ANSI terminal, the trace board and captured output panels. The route
-// helpers stay in routes.typ; this module only reads and presents.
+// the ANSI terminal and captured output panels. The route helpers stay in
+// routes.typ; this module only reads and presents.
 
-#import "routes.typ": href, prefix, routes
+#import "routes.typ": href
 
 #let facts = json("../generated/facts.json")
 #let scan = json("../generated/scan.json")
+#let site-info = toml("../tola.toml").site.info
 #let version = facts.at("version")
 #let repository = facts.at("repository")
+#let author = site-info.author
+#let copyright = site-info.copyright
 #let msrv = facts.at("msrv")
 #let action-inputs = facts.at("action").at("inputs")
 #let action-outputs = facts.at("action").at("outputs")
@@ -17,7 +20,8 @@
 // example gate compares, and the manual quotes the coloured bytes so every
 // panel shows what a reader's terminal shows.
 #let scan-capture = read("../generated/scan.ansi")
-#let scan-plain = read("../generated/scan.txt")
+#let landing-config = read("../generated/landing.yaml")
+#let landing-capture = read("../generated/landing.ansi")
 #let baseline-capture = read("../generated/baseline.ansi")
 #let paths-capture = read("../generated/paths.ansi")
 #let explain-capture = read("../generated/explain.ansi")
@@ -26,7 +30,6 @@
 #let init-capture = read("../generated/init.yaml")
 #let schema-excerpt = read("../generated/schema-excerpt.json")
 #let json-excerpt = read("../generated/json-excerpt.json")
-#let patrol-config = read("../generated/patrol.yaml")
 
 #let labels = (
   index: "Overview",
@@ -160,84 +163,6 @@
 // The manual's captured output uses the same panel as the landing.
 #let printout(command, text) = terminal(command, text)
 
-// The line of a capture that contains `needle`, as both the plain text the
-// gate checked and the coloured text the page prints. The build fails when the
-// needle is absent, so a quoted diagnostic cannot outlive the output.
-#let captured-line(capture, needle) = {
-  let plain = strip-ansi(capture).split("\n")
-  let raw = capture.split("\n")
-  let found = none
-  for (index, line) in plain.enumerate() {
-    if found == none and line.contains(needle) { found = index }
-  }
-  assert(
-    found != none,
-    message: "no capture line contains " + needle,
-  )
-  assert(found < raw.len(), message: "capture line is out of range")
-  (plain: plain.at(found), ansi: raw.at(found))
-}
-
-#let trace-status(line) = if line.plain.starts-with("---") {
-  "over"
-} else if line.plain.starts-with("~~~") {
-  "near"
-} else {
-  "ok"
-}
-
-// One row of the trace board. A rule sheet can span several report rows; the
-// wires in the middle column connect the rule to each row it explains. An
-// ignored rule has no report row, and the empty side says why.
-#let trace-row(
-  key,
-  name,
-  note,
-  fragments,
-  outputs: (),
-  ignored: none,
-) = {
-  assert(
-    outputs.len() > 0 or ignored != none,
-    message: "trace row " + key + " explains nothing",
-  )
-  let rows = if ignored != none { 1 } else { outputs.len() }
-  let yaml = fragments.join("\n…\n")
-  html.elem("div", attrs: (class: "trace-row"))[
-    #html.elem("div", attrs: (
-      class: "rule-sheet",
-      style: "grid-row: span " + str(rows),
-    ))[
-      #html.elem("div", attrs: (class: "rule-head"))[
-        #html.elem("span", attrs: (class: "rule-key"))[#key]
-        #html.elem("span", attrs: (class: "rule-name"))[#name]
-        #html.elem("span", attrs: (class: "rule-note"))[#note]
-      ]
-      #html.elem("pre", attrs: (class: "rule-yaml"))[#yaml]
-    ]
-    #if ignored != none {
-      html.elem("span", attrs: (
-        class: "trace-wire is-ignored",
-        "aria-hidden": "true",
-      ))[]
-      html.elem("div", attrs: (class: "trace-out is-ignored"))[
-        #html.elem("span", attrs: (class: "ignore-path"))[#ignored]
-        #html.elem("span", attrs: (class: "ignore-note"))[no cap, no row]
-      ]
-    } else {
-      for output in outputs {
-        let status = trace-status(output)
-        html.elem("span", attrs: (
-          class: "trace-wire is-" + status,
-          "aria-hidden": "true",
-        ))[]
-        html.elem("div", attrs: (class: "trace-out is-" + status))[
-          #html.elem("code")[#ansi-spans(output.ansi)]
-        ]
-      }
-    }
-  ]
-}
 
 // ── Manual navigation ───────────────────────────────────────────────────────
 
@@ -272,6 +197,30 @@
   ]
 ]
 
+// The Manual item in the masthead opens the same route groups as the rail.
+// CSS shows the panel on hover or focus, so it needs no script.
+#let menu-link(key, current) = {
+  let extra = if key == current { ("aria-current": "page") } else { (:) }
+  html.elem("a", attrs: (href: href(key)) + extra)[#label(key)]
+}
+
+#let manual-menu(current) = html.elem("div", attrs: (class: "nav-menu"))[
+  #html.elem("a", attrs: (
+    class: "nav-menu-trigger",
+    href: href("usage"),
+  ))[Manual]
+  #html.elem("div", attrs: (class: "nav-menu-panel"))[
+    #for group in groups {
+      html.elem("div", attrs: (class: "nav-menu-group"))[
+        #html.elem("p", attrs: (class: "nav-menu-group-title"))[#group.title]
+        #for key in group.keys {
+          menu-link(key, current)
+        }
+      ]
+    }
+  ]
+]
+
 #let page-nav(current) = {
   let found = flat-routes.enumerate().find(pair => pair.at(1) == current)
   if found == none {
@@ -301,25 +250,6 @@
     }
   ]
 }
-
-// The compact index that closes the landing. Names only: the manual pages own
-// the descriptions, and the landing has already spent its prose.
-#let manual-index() = html.elem("nav", attrs: (
-  class: "index",
-  "aria-label": "Manual",
-))[
-  #html.elem("p", attrs: (class: "index-title"))[The manual]
-  #html.elem("ul", attrs: (class: "index-grid"))[
-    #for key in flat-routes {
-      html.elem("li")[
-        #html.elem("a", attrs: (href: href(key)))[
-          #html.elem("span", attrs: (class: "index-name"))[#label(key)]
-          #html.elem("span", attrs: (class: "index-arrow"))[->]
-        ]
-      ]
-    }
-  ]
-]
 
 #let code(text, lang: "text", label: none) = {
   if label != none {

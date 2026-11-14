@@ -1,14 +1,15 @@
 # linecop design system
 
-The site is a night patrol dossier. The landing is a dark field with a terminal
-and a case board. The manual is paper. The logo is the same corn cob baton that
-the first landing page used, redrawn at 64 units so it survives a 36px header.
+The site is a night patrol dossier. The landing is a dark field with a config
+sheet and a terminal. The manual is paper. The logo is the same corn cob baton
+that the first landing page used, redrawn at 64 units so it survives a 36px
+header.
 
 ## Direction
 
-- The landing proves the tool with real output. The terminal runs a checked
-  capture from `examples/patrol`, and the trace board wires the config rule to
-  the report row it produced.
+- The landing proves the tool with one checked pair. The config sheet is the
+  real file from `examples/landing`, and the terminal prints the report that
+  file produced. A hover traces a rule to the row it made.
 - The manual is for reading. It keeps the dense paper surface, the narrow
   measure, and the dark terminal panels for captured output.
 - Amber is the lamp. Red and green are status. The palette never uses colour
@@ -49,10 +50,16 @@ the first landing page used, redrawn at 64 units so it survives a 36px header.
 - `terminal` holds a command bar and a captured `<pre>`. The lamp is decorative,
   the command is real, and the exit badge names the code when the capture has a
   known result.
-- `trace-row` pairs one rule sheet with one or more report rows. The wire column
-  carries the status colour, and the rule sheet spans the rows it explains.
-- The landing index is a nine-link grid with no descriptions. The manual pages
-  own the descriptions.
+- `sheet` is the same idea on paper. It names the config file in the bar and
+  keeps the file's line structure below.
+- `patrol-line` is one line of either block. A marked line carries a step, a
+  note id and a tab stop. Hover or focus lights every line with a shared step,
+  dims the rest, and opens the note in `patrol-tooltip`.
+- `www/assets/scripts/landing.js` owns the trace. It is deferred and loaded on
+  the landing only. Without it the page is still a readable config and report.
+- The Manual item in the masthead opens the route groups on hover or focus.
+  The landing has no second index. The footer is one copyright line, because
+  the sticky header already carries the brand, install link and version.
 - The manual shell is a sticky rail plus a 44rem prose column. Below 1060px the
   rail folds into a `details` element above the article.
 
@@ -65,10 +72,11 @@ leaves are drawn with strokes so the mark reads at header size.
 
 ## Rules
 
-- No invented UI in the hero. A panel shows a capture or it does not ship.
+- No invented output in the workbench. The terminal prints a capture, the sheet
+  prints the config that produced it, and the notes explain both.
 - No section eyebrow. The heading carries its own label.
-- Config excerpts come from `examples/patrol/.linecop.yaml`. The landing fails
-  the build when a fragment no longer appears in the file.
+- Config excerpts come from `examples/landing/.linecop.yaml`. The landing fails
+  the build when a marked line no longer exists in the file.
 - Captures come from `examples/*/.expected/`. `just check` fails on a byte
   change before the site is built.
 - The prose gate runs `.config/vale/styles/Prose`, vendored from

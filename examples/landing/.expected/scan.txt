@@ -1,0 +1,13 @@
+--- docs/guide.md: 34 lines (limit: 30, +4 over)
+~~~ scripts/release.sh: 18 lines (limit: 20, 90% of limit)
+--- src/checkout.rs: 45 lines (limit: 40, +5 over; split the module)
+--- src/checkout.rs: 2230 bytes (max_bytes: 2200, +30 over)
+--- src/checkout.rs:1-7: comment-block 7 lines (limit: 6, +1 over; tighten this block)
+--- src/queue.rs:1-2: todo 2 lines (limit: 0, +2 over; move the TODO into an issue)
+~~~ src/render.rs: 37 lines (limit: 40, 92% of limit; split the module)
+
+5 file(s) reported. Consider refactoring.
++9 lines over limit.
++30 bytes over limit.
++1 line over the comment-block limit.
++2 lines over the todo limit.

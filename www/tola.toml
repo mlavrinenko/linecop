@@ -3,7 +3,7 @@
 [site.info]
 title = "linecop"
 author = "Maxim Lavrinenko"
-description = "Patrols your code base to enforce line count limits."
+description = "Finds files over their line, byte and comment limits."
 url = "https://mlavrinenko.github.io/linecop"
 language = "en"
 copyright = "MIT"

@@ -1,0 +1,44 @@
+# The checked example behind the landing workbench. Limits are low so
+# every cap fits on one screen. The runner asserts the capture before
+# the site builds.
+version: 1
+count: total
+default:
+  file:
+    lines: 20
+    bytes: 3000
+
+restrictions:
+  source:
+    file:
+      lines: 40
+      bytes: 2200
+      message: split the module
+    comment-block: 6
+    todo: 0
+  docs:
+    file: 30
+
+groups:
+  docs:
+    - path: "docs/**"
+  generated:
+    - path: "src/generated_*.rs"
+
+rules:
+  - where: generated
+    apply: ignore
+  - where: docs
+    apply: docs
+  - where: languages.Rust
+    apply: source
+
+scopes:
+  comment-block:
+    gap: 0
+    message: tighten this block
+  todo:
+    select: comment-block
+    contains: TODO
+    gap: 0
+    message: move the TODO into an issue

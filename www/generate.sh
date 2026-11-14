@@ -57,9 +57,9 @@ cp "$tmp/.linecop.yaml" "$OUT/init.yaml"
 # no longer matches.
 python3 "$SCRIPT_DIR/check-examples.py" --binary "$BIN" --emit "$OUT"
 
-# The landing quotes the exact config that produced the scan. Copying it here
+# The landing quotes the exact config that produced its scan. Copying it here
 # keeps the site reading one generated directory.
-cp "$REPO/examples/patrol/.linecop.yaml" "$OUT/patrol.yaml"
+cp "$REPO/examples/landing/.linecop.yaml" "$OUT/landing.yaml"
 
 # The first JSON row is enough for the manual's field example, and the schema
 # excerpt states the version, count and root shape without copying every

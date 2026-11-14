@@ -1,160 +1,482 @@
 #import "../templates/layout.typ": page
-#import "../utils/routes.typ": href
 #import "../utils/site.typ": (
-  captured-line, manual-index, msrv, patrol-config, repository, scan-capture,
-  scan-plain, terminal, trace-row, version,
+  ansi-spans, landing-capture, landing-config, msrv, repository, strip-ansi,
+  version,
 )
 
 #show: page.with(
   title: "linecop",
-  summary: "Line budgets for a code base, checked in the terminal and in CI.",
+  summary: "Finds files over their line, byte and comment limits.",
   route: "index",
   layout: "landing",
 )
 
-// The trace board quotes the checked example. Every line it prints is asserted
-// here against the capture and the config the site ships, so a change in the
-// example fails the build instead of leaving a stale picture.
-#let guide = captured-line(scan-capture, "docs/guide.md")
-#let checkout = captured-line(scan-capture, "src/checkout.rs")
-#let render = captured-line(scan-capture, "src/render.rs")
+// The landing is one checked workbench: the config on the left, the report on
+// the right. Every marked line carries a step name. landing.js lights every
+// line with a matching step in both panels and opens the note named by the
+// line. The build asserts every fragment and report row before the page ships,
+// so a stale picture fails the gate by name.
+#let config-lines = landing-config.trim("\n", at: end).split("\n")
+#let report-plain = strip-ansi(landing-capture).trim("\n", at: end).split("\n")
+#let report-raw = landing-capture.trim("\n", at: end).split("\n")
+#assert(
+  report-plain.len() == report-raw.len(),
+  message: "the colored report split lost a line",
+)
 
+#let has-all(line, needles) = needles.fold(
+  true,
+  (all, needle) => all and line.contains(needle),
+)
+
+#let find-indices(lines, needles, what, prefix: none) = {
+  let found = ()
+  for (index, line) in lines.enumerate() {
+    let prefixed = if prefix == none { true } else { line.starts-with(prefix) }
+    if prefixed and has-all(line, needles) { found.push(index) }
+  }
+  assert(
+    found.len() > 0,
+    message: what + ": no line matches " + needles.join(", "),
+  )
+  found
+}
+
+#let find-index(lines, needles, what) = {
+  let found = find-indices(lines, needles, what)
+  assert(
+    found.len() == 1,
+    message: what + ": expected one line, found " + str(found.len()),
+  )
+  found.at(0)
+}
+
+#let find-exact-index(lines, text, what) = {
+  let found = ()
+  for (index, line) in lines.enumerate() {
+    if line == text { found.push(index) }
+  }
+  assert(
+    found.len() == 1,
+    message: what + ": expected one line, found " + str(found.len()),
+  )
+  found.at(0)
+}
+
+#let config-mark(needle, steps, tip) = {
+  let index = find-exact-index(config-lines, needle, "config")
+  (index: index, steps: steps, tip: tip)
+}
+
+#let report-mark(needles, steps, tip, marker: none) = {
+  let index = find-index(report-plain, needles, "report")
+  if marker != none {
+    assert(
+      report-plain.at(index).starts-with(marker),
+      message: "report line is not " + marker + ": " + needles.join(", "),
+    )
+  }
+  (index: index, steps: steps, tip: tip)
+}
+
+#let report-mark-each(needles, steps, tip, prefix: none) = {
+  find-indices(report-plain, needles, "report", prefix: prefix).map(index => (
+    index: index,
+    steps: steps,
+    tip: tip,
+  ))
+}
+
+#let check-marks(marks, what) = {
+  for (i, mark) in marks.enumerate() {
+    for other in marks.slice(i + 1) {
+      assert(
+        mark.index != other.index,
+        message: what + " has two marks on line " + str(mark.index),
+      )
+    }
+  }
+}
+
+// Config marks. The step names are shared with the report so the script can
+// light both sides of a relationship in one pass.
+#let config-marks = (
+  config-mark("count: total", ("lines",), "tip-count"),
+  config-mark("    lines: 20", ("default",), "tip-default-cap"),
+  config-mark("    bytes: 3000", ("default",), "tip-default-cap"),
+  config-mark("    - path: \"docs/**\"", ("docs",), "tip-docs-group"),
+  config-mark("    file: 30", ("docs",), "tip-docs-cap"),
+  config-mark("      lines: 40", ("lines", "near"), "tip-lines-cap"),
+  config-mark("      bytes: 2200", ("bytes",), "tip-bytes-cap"),
+  config-mark(
+    "      message: split the module",
+    ("lines", "bytes"),
+    "tip-lines-message",
+  ),
+  config-mark("    comment-block: 6", ("comments",), "tip-comments-cap"),
+  config-mark("    todo: 0", ("todo",), "tip-todo-cap"),
+  config-mark(
+    "    - path: \"src/generated_*.rs\"",
+    ("ignore",),
+    "tip-ignore-group",
+  ),
+  config-mark("  - where: generated", ("ignore",), "tip-ignore-rule"),
+  config-mark("    apply: ignore", ("ignore",), "tip-ignore-rule"),
+  config-mark("  - where: docs", ("docs",), "tip-docs-rule"),
+  config-mark("    apply: docs", ("docs",), "tip-docs-rule"),
+  config-mark(
+    "  - where: languages.Rust",
+    ("lines", "bytes", "comments", "todo"),
+    "tip-source-rule",
+  ),
+  config-mark(
+    "    apply: source",
+    ("lines", "bytes", "comments", "todo"),
+    "tip-source-rule",
+  ),
+  config-mark("  comment-block:", ("comments",), "tip-comments-scope"),
+  config-mark(
+    "    message: tighten this block",
+    ("comments",),
+    "tip-comments-scope",
+  ),
+  config-mark("  todo:", ("todo",), "tip-todo-scope"),
+  config-mark("    select: comment-block", ("todo",), "tip-todo-scope"),
+  config-mark("    contains: TODO", ("todo",), "tip-todo-scope"),
+  config-mark(
+    "    message: move the TODO into an issue",
+    ("todo",),
+    "tip-todo-scope",
+  ),
+)
+
+// Report marks. Every row has to be there before the page can annotate it.
+#let guide = report-mark(
+  ("docs/guide.md",),
+  ("docs",),
+  "tip-docs-out",
+  marker: "---",
+)
+#let release = report-mark(
+  ("scripts/release.sh",),
+  ("default", "near"),
+  "tip-default-out",
+  marker: "~~~",
+)
+#let checkout = report-mark(
+  ("src/checkout.rs:", " lines (", "limit: 40"),
+  ("lines", "near"),
+  "tip-lines-out",
+  marker: "---",
+)
+#let bytes = report-mark(
+  ("src/checkout.rs:", " bytes (max_bytes: 2200"),
+  ("bytes",),
+  "tip-bytes-out",
+  marker: "---",
+)
+#let comment = report-mark(
+  ("src/checkout.rs:1-7:", "comment-block"),
+  ("comments",),
+  "tip-comments-out",
+  marker: "---",
+)
+#let todo = report-mark(
+  ("src/queue.rs:1-2:", "todo"),
+  ("todo",),
+  "tip-todo-out",
+  marker: "---",
+)
+#let render = report-mark(
+  ("src/render.rs",),
+  ("lines", "near"),
+  "tip-near-out",
+  marker: "~~~",
+)
+#let summary = report-mark(
+  ("file(s) reported",),
+  ("summary",),
+  "tip-summary",
+)
+#let report-marks = (
+  (
+    guide,
+    release,
+    checkout,
+    bytes,
+    comment,
+    todo,
+    render,
+    summary,
+  )
+    + report-mark-each((" over",), ("summary",), "tip-summary", prefix: "+")
+)
+
+#check-marks(config-marks, "config")
+#check-marks(report-marks, "report")
+
+// The notes quote numbers from the example. Each assert ties one sentence to
+// the capture, so a change in the example has to update the note.
 #assert(
-  guide.plain.starts-with("---"),
-  message: "docs/guide.md is no longer over its cap",
+  report-plain.at(guide.index).contains("34 lines (limit: 30, +4 over)"),
+  message: "the docs row changed",
 )
 #assert(
-  checkout.plain.starts-with("---"),
-  message: "src/checkout.rs is no longer over its cap",
+  report-plain.at(release.index).contains("18 lines (limit: 20, 90% of limit)"),
+  message: "the default row changed",
 )
 #assert(
-  render.plain.starts-with("~~~"),
-  message: "src/render.rs is no longer near its cap",
+  report-plain.at(checkout.index).contains("45 lines (limit: 40, +5 over"),
+  message: "the line row changed",
 )
 #assert(
-  not scan-plain.contains("generated_client"),
+  report-plain
+    .at(bytes.index)
+    .contains(
+      "2230 bytes (max_bytes: 2200, +30 over)",
+    ),
+  message: "the byte row changed",
+)
+#assert(
+  report-plain
+    .at(comment.index)
+    .contains(
+      "1-7: comment-block 7 lines (limit: 6, +1 over",
+    ),
+  message: "the comment row changed",
+)
+#assert(
+  report-plain.at(todo.index).contains("1-2: todo 2 lines (limit: 0, +2 over"),
+  message: "the todo row changed",
+)
+#assert(
+  report-plain.at(render.index).contains("37 lines (limit: 40, 92% of limit"),
+  message: "the near row changed",
+)
+#assert(
+  report-plain.at(summary.index).contains("5 file(s) reported"),
+  message: "the summary changed",
+)
+#assert(
+  report-plain.find(line => line.contains("generated_client")) == none,
   message: "the ignored generated file appears in the report",
 )
 
-#let docs-rule = (
-  "groups:\n  docs:\n    - path: \"docs/**\"",
-  "  docs:\n    file: 12",
-  "  - where: docs\n    apply: docs",
-)
-#let rust-rule = (
-  "restrictions:\n  source:\n    file:\n      lines: 20\n      message: split the module",
-  "  - where: languages.Rust\n    apply: source",
-)
-#let ignore-rule = (
-  "  generated:\n    - path: \"src/generated_*.rs\"",
-  "rules:\n  - where: generated\n    apply: ignore",
-)
-
-#for fragment in docs-rule {
-  assert(
-    patrol-config.contains(fragment),
-    message: "the docs rule changed: " + fragment,
-  )
-}
-#for fragment in rust-rule {
-  assert(
-    patrol-config.contains(fragment),
-    message: "the Rust rule changed: " + fragment,
-  )
-}
-#for fragment in ignore-rule {
-  assert(
-    patrol-config.contains(fragment),
-    message: "the generated rule changed: " + fragment,
-  )
-}
+#let tip(id, title, body) = html.elem("div", attrs: (id: id))[
+  #html.elem("strong")[#title]
+  #html.elem("p")[#body]
+]
 
 #html.elem("section", attrs: (class: "hero"))[
   #html.elem("div", attrs: (class: "hero-inner"))[
     #html.elem("div", attrs: (class: "hero-copy"))[
-      #html.elem("img", attrs: (
-        class: "hero-seal",
-        src: "/assets/images/logo.svg",
-        alt: "",
-        width: "64",
-        height: "64",
-      ))
-      #html.elem("h1", attrs: (
-        class: "hero-title",
-      ))[Every file has a line limit.]
+      #html.elem("h1", attrs: (class: "hero-title"))[
+        Find files over their limits.
+      ]
       #html.elem("p", attrs: (class: "hero-deck"))[
-        linecop counts a tree with tokei and checks every file against the caps in `.linecop.yaml`. The run exits 1 when a file is over.
+        linecop scans a tree and checks each file against the caps in
+        `.linecop.yaml`. It reports every file over its line, byte or comment
+        limit, and exits 1 when a file is over.
       ]
-      #html.elem("div", attrs: (class: "hero-actions"))[
-        #html.elem("a", attrs: (
-          class: "button",
-          href: href("install"),
-        ))[Install]
-        #html.elem("a", attrs: (
-          class: "button button--ghost",
-          href: href("usage"),
-        ))[Manual]
-      ]
-      #html.elem("div", attrs: (class: "install-slip"))[
-        #html.elem("span", attrs: (class: "prompt"))[\$]
-        #html.elem("code")[cargo install linecop]
-        #html.elem("span", attrs: (class: "tag"))[v#version]
-      ]
-      #html.elem("p", attrs: (class: "hero-meta"))[
-        #html.elem("span")[MIT]
-        #html.elem("span")[Rust #msrv+]
-        #html.elem("span")[Linux and macOS]
+      #html.elem("div", attrs: (class: "hero-aside"))[
+        #html.elem("div", attrs: (class: "install-slip"))[
+          #html.elem("span", attrs: (class: "prompt"))[\$]
+          #html.elem("code")[cargo install linecop]
+          #html.elem("span", attrs: (class: "tag"))[v#version]
+        ]
+        #html.elem("p", attrs: (class: "hero-meta"))[
+          #html.elem("span")[MIT]
+          #html.elem("span")[Rust #msrv+]
+          #html.elem("span")[Linux and macOS]
+        ]
       ]
     ]
-    #html.elem("div", attrs: (class: "hero-stage"))[
-      #terminal(
-        "linecop --top 5 --baseline 85",
-        scan-capture,
-        exit: "1",
-        label: "examples/patrol",
-      )
+    #html.elem("p", attrs: (class: "hero-hint"))[
+      Hover a marked line to trace it across both panels.
     ]
   ]
-]
 
-#html.elem("section", attrs: (class: "trace", id: "trace"))[
-  #html.elem("div", attrs: (class: "wrap"))[
-    #html.elem("div", attrs: (class: "trace-head"))[
-      #html.elem("h2")[Where the limits come from.]
-      #html.elem("p")[
-        Each row is a line from the capture. The example is #link(repository + "/tree/main/examples/patrol")[examples/patrol], and `just check` asserts it before the site builds.
+  #html.elem("div", attrs: (class: "patrol", "data-patrol": ""))[
+    #html.elem("figure", attrs: (class: "sheet patrol-config"))[
+      #html.elem("figcaption", attrs: (class: "sheet-bar"))[
+        #html.elem("span", attrs: (class: "sheet-label"))[.linecop.yaml]
+        #html.elem("a", attrs: (
+          class: "sheet-path",
+          href: repository + "/tree/main/examples/landing",
+        ))[examples/landing]
+        #html.elem("span", attrs: (class: "sheet-hint"))[config]
+      ]
+      #html.elem("pre", attrs: (class: "sheet-body"))[
+        #html.elem("code")[
+          #for (index, line) in config-lines.enumerate() {
+            let mark = config-marks.find(mark => mark.index == index)
+            let attrs = if mark == none {
+              (class: "patrol-line")
+            } else {
+              (
+                class: "patrol-line",
+                "data-step": mark.steps.join(" "),
+                "data-tip": mark.tip,
+                "aria-describedby": mark.tip,
+                tabindex: "0",
+              )
+            }
+            html.elem("span", attrs: attrs, line)
+          }
+        ]
       ]
     ]
-    #html.elem("div", attrs: (class: "trace-board"))[
-      #trace-row(
-        "A",
-        "docs",
-        "path group + file cap",
-        docs-rule,
-        outputs: (guide,),
-      )
-      #trace-row(
-        "B",
-        "Rust",
-        "language + file cap",
-        rust-rule,
-        outputs: (checkout, render),
-      )
-      #trace-row(
-        "C",
-        "generated",
-        "ignore rule",
-        ignore-rule,
-        ignored: "src/generated_client.rs",
-      )
-    ]
-    #html.elem("details", attrs: (class: "config-full"))[
-      #html.elem("summary")[
-        #html.elem("span")[The whole config]
-        #html.elem("code")[examples/patrol/.linecop.yaml]
+
+    #html.elem("figure", attrs: (class: "terminal patrol-output"))[
+      #html.elem("figcaption", attrs: (class: "terminal-bar"))[
+        #html.elem("span", attrs: (
+          class: "terminal-lamp",
+          "aria-hidden": "true",
+        ))[]
+        #html.elem("span", attrs: (class: "terminal-label"))[examples/landing]
+        #html.elem("span", attrs: (class: "terminal-prompt"))[\$]
+        #html.elem(
+          "code",
+          attrs: (
+            class: "terminal-command patrol-command",
+            "data-step": "near",
+            "data-tip": "tip-command",
+            "aria-describedby": "tip-command",
+            tabindex: "0",
+          ),
+          "linecop --baseline 85 .",
+        )
+        #html.elem("span", attrs: (
+          class: "terminal-exit is-fail",
+        ))[exit 1]
       ]
-      #html.elem("pre", attrs: (class: "config-yaml"))[#patrol-config]
+      #html.elem("pre", attrs: (class: "terminal-body"))[
+        #html.elem("code")[
+          #for (index, line) in report-plain.enumerate() {
+            let mark = report-marks.find(mark => mark.index == index)
+            let attrs = if mark == none {
+              (class: "patrol-line")
+            } else {
+              (
+                class: "patrol-line",
+                "data-step": mark.steps.join(" "),
+                "data-tip": mark.tip,
+                "aria-describedby": mark.tip,
+                tabindex: "0",
+              )
+            }
+            html.elem("span", attrs: attrs)[
+              #ansi-spans(report-raw.at(index))
+            ]
+          }
+        ]
+      ]
     ]
-    #manual-index()
   ]
+
+  #html.elem("div", attrs: (class: "patrol-notes", hidden: "hidden"))[
+    #tip("tip-count", "Count mode")[
+      `total` counts every line, including comments and blanks. `code` and
+      `code-comments` change what the line cap measures.
+    ]
+    #tip("tip-default-cap", "Default caps")[
+      Every file starts from the default caps. A rule can replace one field and
+      keep the rest.
+    ]
+    #tip("tip-docs-group", "Path group")[
+      `docs/**` matches every file under `docs/`. The rule below applies the
+      `docs` restriction to that group.
+    ]
+    #tip("tip-docs-cap", "Docs cap")[
+      The `docs` restriction allows 30 lines per file. The default byte cap
+      still applies.
+    ]
+    #tip("tip-lines-cap", "Line cap")[
+      The `source` restriction caps Rust files at 40 lines. The count mode
+      decides what a line is.
+    ]
+    #tip("tip-lines-message", "Row message")[
+      A cap can carry a message. linecop adds it once to the rows that cap
+      produces.
+    ]
+    #tip("tip-bytes-cap", "Byte cap")[
+      A file can pass its line cap and still carry too many bytes. This cap
+      checks size in the same run.
+    ]
+    #tip("tip-comments-cap", "Comment block cap")[
+      `comment-block` caps one comment block. The scope below sets where one
+      block ends.
+    ]
+    #tip("tip-todo-cap", "Custom scope")[
+      A custom scope can cap a subset of comments. `todo: 0` allows no lines in
+      a matching block.
+    ]
+    #tip("tip-ignore-group", "Generated path")[
+      `src/generated_*.rs` names the generated client without listing every
+      generated file.
+    ]
+    #tip("tip-ignore-rule", "Ignore rule")[
+      An ignore rule stops resolution. `src/generated_client.rs` is over both
+      caps and still gets no row.
+    ]
+    #tip("tip-docs-rule", "Rule")[
+      One rule pairs a `where` selector with a restriction. This one selects
+      the path group and applies the docs cap.
+    ]
+    #tip("tip-source-rule", "Language selector")[
+      `languages.Rust` matches every Rust file. One rule applies the whole
+      `source` restriction at once.
+    ]
+    #tip("tip-comments-scope", "Block scope")[
+      `gap: 0` keeps adjacent comment lines in one block. The message replaces
+      the built-in sentence.
+    ]
+    #tip("tip-todo-scope", "Custom selector")[
+      `select: comment-block` and `contains: TODO` pick the blocks. The scope
+      sets its own message.
+    ]
+    #tip("tip-docs-out", "Over the docs cap")[
+      `docs/guide.md` has 34 lines against 30. The row starts with `---`
+      because the file is over.
+    ]
+    #tip("tip-default-out", "Near the default")[
+      `scripts/release.sh` matches no rule, so the default 20-line cap applies.
+      At 18 lines it passes the 85% baseline.
+    ]
+    #tip("tip-lines-out", "Over the line cap")[
+      `checkout.rs` is 5 lines over its cap. The message comes from the
+      restriction, not the rule.
+    ]
+    #tip("tip-near-out", "Near the same cap")[
+      `render.rs` is at 92% of the same cap. `--baseline 85` reports it with
+      `~~~` and still exits 1.
+    ]
+    #tip("tip-bytes-out", "Byte breach")[
+      `checkout.rs` is 30 bytes over its 2200-byte cap. The row prints
+      `max_bytes`, the key from the config.
+    ]
+    #tip("tip-comments-out", "Block range")[
+      The block at `checkout.rs:1-7` has 7 lines against 6. A scope row prints
+      its line range.
+    ]
+    #tip("tip-todo-out", "Custom row")[
+      Both lines in the block contain `TODO`, so the custom scope reports a
+      two-line breach.
+    ]
+    #tip("tip-command", "Baseline")[
+      `--baseline 85` reports files at 85% of a cap or more. It changes the
+      report and the exit code, not the caps.
+    ]
+    #tip("tip-summary", "Totals")[
+      The summary counts files with a row, then adds the overage for each
+      measure. Any over row exits 1.
+    ]
+  ]
+
+  #html.elem("div", attrs: (
+    id: "patrol-tooltip",
+    class: "patrol-tooltip",
+    role: "tooltip",
+    hidden: "hidden",
+  ))
 ]
