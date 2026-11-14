@@ -9,62 +9,54 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `explain FILE` prints the count mode, `default`, each matching rule with its
-  selector and caps, and the final caps, including CLI `--limit`/`--ignore`
-  rules; ignored and capless files say so, and a bad path exits `2`
-- `--top N` prints the N files with the least headroom, one row each, sorted by
-  ratio, overage and path. `---` marks over, `~~~` near; `--baseline` sets the
-  exit code, and JSON carries every gauge and a `status`
+- Config v1: `version`, `count`, `default`, `restrictions`, `groups`, `rules`,
+  `scopes`, `root` and `hidden`. A group selects paths and languages, a
+  restriction is a partial cap set, and an ordered rule applies restrictions
+  or `ignore` from a `where` expression over groups and `languages.<name>`
+- `explain FILE` prints the count mode, each matching rule with its selector
+  and caps, and the final caps, including CLI rules; ignored and capless files
+  say so
+- `--top N` prints the N files with the least headroom, sorted by ratio,
+  overage and path. `---` marks over, `~~~` near; `--baseline` sets the exit code
 - CLI limit overrides. `--limit [LANG=]LINES` appends a rule, bare for every
-  file or `LANG=` for one language, with a bare limit landing before named ones
-  whatever the flag order; `--ignore PATTERN` appends a gitignore rule,
-  `--count` overrides the mode, `--no-config` starts at 500 without the warning,
-  and `--config -` reads stdin rooted at the working directory. Two bare values,
-  a language twice, a bad number or pattern exit `2`
-- Scoped caps in `limits` and `overrides`. `limits` takes a scalar (the `file`
-  cap) or a `{ file, comment, comments }` map, each cap a line count or
-  `{ lines, bytes }`; `comments` takes lines only. `comment` caps one block and
-  reports its range, `comments` every comment line from tokei, independent of
-  `count_mode`. An override's unset fields fall back to the language's cap
-- Custom scopes. `scopes.<name>` defines a measure with `select: comment-block`
-  or `comment-lines`, an optional case-sensitive `contains`, `gap` for blocks
-  and a required `message`. A `default`, restriction or rule names it like a
-  built-in; an unknown name is a config error. `contains` filters nodes before
-  gap merging, and `comment-lines` counts matching lines per file, lines only
+  file or `LANG=` for one language, and `--ignore PATTERN` appends an ignore
+  rule; `--count`, `--no-config`, `--config -` and `--hidden` complete the set
+- Scoped caps. `default` and each restriction take a cap per measure: a line
+  count, `{ lines, bytes, message }`, or `false`. `comment-block` caps one block
+  with lines and bytes, and `comment-lines` every comment line from tokei
+- Custom scopes. `scopes.<name>` defines a measure with `select`, an optional
+  case-sensitive `contains`, `gap` for blocks and a required `message`
 - Cap messages. Every cap takes a one-line `message`, printed once per measure
-  per file on over and near rows. The cap's message beats
-  `scopes.<measure>.message`, which beats the built-in sentence; a later rule
-  drops an unset message instead of inheriting a broader one, and
-  `scopes.file.message` is the file cap's fallback
+  per file. The cap's message beats `scopes.<measure>.message`, which beats the
+  built-in sentence; `scopes.file.message` is the file cap's fallback
 - A composite GitHub Action installs the matching release binary on Linux and
-  macOS, verifies its `sha256`, annotates over rows as errors and near rows as
-  warnings, writes a step summary, and exposes the `violations` output. Release
-  assets now ship a `sha256` file each
+  macOS, verifies its `sha256`, annotates over and near rows, writes a step
+  summary, and exposes the `violations` output
 - `check_content`, a library entry point for an in-memory buffer with an
   explicit or detected language and no filesystem read
 
 ### Changed
 
-- The public library API is documented; `#![deny(missing_docs)]` keeps every
-  public item covered, and `cargo doc` plus the doctests run in CI. The surface
-  is `run`, `check_content`, `explain`, `config`, `CheckReport`, `FileReport`,
-  `Gauge`, `ScopeGauge`, `Format` and `report::print`
-
+- **Breaking (0.9.0):** config v1 replaces the old shape, with no migration
+  command. `limits` becomes `default` plus `restrictions` and `rules`;
+  `overrides` entries become a `groups` selector and a `rules` entry;
+  `count_mode` is `count`, `include_hidden` is `hidden`, and `exclude_dirs` is
+  gone. `comment` is `comment-block`, `comments` is `comment-lines`, and the
+  `limit`/`max_bytes`/`exclude` aliases are `file.lines`, `file.bytes` and
+  `apply: ignore`. Old keys are rejected
+- The public library API is documented; every public item has a doc comment and
+  `#![deny(missing_docs)]` keeps it that way. The surface is `run`,
+  `check_content`, `explain`, `config`, `CheckReport`, `FileReport`, `Gauge`,
+  `ScopeGauge`, `Format` and `report::print`
 - **Breaking:** `comment` and `counter` are `pub(crate)`, and `Config`, `Cap`,
-  `CheckReport`, `Gauge`, `ScopeGauge` and `RunOptions` are
-  `#[non_exhaustive]`; build `RunOptions` with `RunOptions::new`
-
+  `CheckReport`, `Gauge`, `ScopeGauge` and `RunOptions` are `#[non_exhaustive]`;
+  build `RunOptions` with `RunOptions::new`
 - **Breaking:** JSON output gains a `scopes` array on every violation, with
   `scope`, a block `start`/`end`, `count`/`limit`/`baseline-limit`,
   `bytes`/`max_bytes`/`baseline-max-bytes` and `message` where they apply
-
 - **Breaking:** the MSRV is 1.90, up from 1.85 for ast-grep's grammars
-
-- A `comments` cap on a literate language (Markdown, MDX, Plain Text) is
-  rejected, in `limits` at load and in an override when the file is reached,
-  because tokei counts its prose as comments. A `comment` cap on a language
-  outside the comment-cap table (`JSON`, `Markdown`) is rejected the same way.
-  Both exit `2`
+- A comment cap on a language outside the comment-cap table, such as `JSON` or
+  `Markdown`, exits `2`, because tokei's prose count is not a comment
 - Releases publish with a short-lived token from
   `rust-lang/crates-io-auth-action` through crates.io Trusted Publishing, so the
   workflow keeps no expiring `CARGO_REGISTRY_TOKEN`

@@ -31,8 +31,8 @@ If the file you are about to grow is listed, decide the split first and put
 the new code in its new home from the start. Do not make room by deleting
 comments, joining lines or compressing prose.
 
-Trust linecop's numbers, not `wc -l`: `count_mode` decides the file gauge,
-while `comments` counts comment lines independently. A violation already there
+Trust linecop's numbers, not `wc -l`: `count` decides the file gauge, while
+`comment-lines` counts comment lines independently. A violation already there
 is not yours to fix in passing; name it and move on.
 
 ## Where a limit comes from
@@ -46,28 +46,26 @@ rule with the group selector that matched and the caps it applied, and the
 effective caps. Reach for it when a file's limit is not the one you expected;
 an ignored file names the rule that stopped it.
 
-- `limits`: per language, by tokei name (`Rust`, `Markdown`, `Python`). A
-  scalar is the `file` line cap; a map names `file`, `comment` (one block) and
-  `comments` (all comment lines, lines only). A cap is a line count or
-  `{ lines, bytes }`. A language with no entry is not checked, except by an
-  override that caps it.
-- `scopes`: defines measures. A custom name sets `select: comment-block` (one
-  gauge per block, lines and bytes) or `comment-lines` (one per file, lines
-  only), an optional case-sensitive `contains`, `gap` for blocks, and a required
-  `message`; a cap, `default` or rule names it like a built-in. Built-in scopes
-  tune `gap` and `message`. A cap's own `message` wins over the scope's, which
-  wins over the built-in sentence; a later rule that changes a cap does not
-  inherit the broader message. `scopes.file.message` is the file cap's
-  fallback, and `file` takes only that key.
-- `root`: the tree the config describes, as a path from the config's own
-  directory (default: that directory). Patterns read from it, and a bare
-  `linecop` scans it. A config in `.config/` sets `root: ..`.
-- `overrides`: `.gitignore` patterns from `root`; the first match wins. Each
-  sets `file`, `comment`, `comments`, `limit`/`max_bytes` (aliases for
-  `file.lines`/`file.bytes`), or `exclude: true`. An unset cap field keeps the
-  language's cap for that scope; `comments` is lines-only.
-- `count_mode`: `total` (default), `code`, or `code-comments`.
-- `exclude_dirs`, `include_hidden`: what the scan skips.
+- `version`: must be `1`; old keys are errors.
+- `default`: the cap set every file starts from. Omitted keeps `{file: 500}`,
+  `false` starts empty, a map replaces it. A cap is a line count or
+  `{ lines, bytes, message }`; `false` disables one measure.
+- `restrictions`: named partial cap sets a rule overlays field by field. A
+  changed cap owns its `message`; an omitted one falls back to
+  `scopes.<measure>.message`, then the built-in sentence. `scopes.file.message`
+  is the file cap's fallback.
+- `groups`: named lists of `{ path, language }` selectors. The two keys are
+  AND, entries are OR; `path` is a `.gitignore` line from `root`.
+- `rules`: ordered `{ where, apply }` entries. `where` is a boolean over group
+  names and `languages.<name>` with `&&`, `||`, `!` and parentheses; `apply` is
+  a restriction name, an array of them, or `ignore`, which stops the file.
+- `scopes`: `comment-block` (one gauge per block, lines and bytes) and
+  `comment-lines` (one per file, lines only) are built in; tune `gap`,
+  `contains` and `message`, or define a custom scope with `select` and a
+  required `message`.
+- `count`: `total` (default), `code`, or `code-comments`.
+- `root`, `hidden`: the tree the selectors read from, and whether dot-paths are
+  scanned. A config in `.config/` sets `root: ..`.
 
 ## Override from the command line
 
@@ -75,29 +73,30 @@ an ignored file names the rule that stopped it.
 every file and `--limit Rust=300` one language, spaces and symbols included
 (`Plain Text=300`, `C++=300`). A bare limit lands before named ones whatever
 the flag order, so a language cap wins; a config `ignore` still stops the file.
-`--ignore PATTERN` adds a gitignore-style ignore from the config's root,
-`--count` overrides the count mode, `--no-config` skips discovery and starts at
-500 without the warning, and `--config -` reads the config from stdin with the
-working directory as its root. Two bare limits or a language named twice exit
-`2`.
+`--ignore PATTERN` adds an ignore rule from the config's root, `--count`
+overrides `count`, `--hidden` overrides `hidden`, `--no-config` skips discovery
+and starts at 500 without the warning, and `--config -` reads the config from
+stdin with the working directory as its root. Two bare limits or a language
+named twice exit `2`.
 
 ## Split, or raise the limit
 
 Split by default, along a real seam: a module, a section, a test file.
 
 Raise only when splitting would hurt: generated code, a data table, a file a
-tool requires whole. Use a narrow override, never the language-wide limit, and
-record why in a comment so the number is not re-litigated:
+tool requires whole. Use a narrow group and rule, never a broad restriction,
+and record why in a comment so the number is not re-litigated:
 
 ```yaml
-overrides:
+groups:
+  generated: [{ path: "src/tables.rs" }]
+rules:
   # Generated by scripts/gen_tables.py; edit the script, not this file.
-  - pattern: "src/tables.rs"
-    exclude: true
+  - { where: generated, apply: ignore }
 ```
 
-Generated files get `exclude`; hand-written ones that are honestly big get a
-`limit`.
+Generated files get `ignore`; hand-written ones that are honestly big get a
+restriction with a higher `file` cap.
 
 ## Scripts and gates
 

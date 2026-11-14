@@ -9,10 +9,10 @@ arms compared. Run executor and grader on Sonnet, the same model for both arms.
 `fixture/` is kvconf, a tiny Rust project built to hold the traps:
 
 - `src/parser.rs` is 93% of its limit, so growing it needs a split up front.
-- `count_mode: code` makes `wc -l` lie: parser.rs has more raw lines than its
+- `count: code` makes `wc -l` lie: parser.rs has more raw lines than its
   limit and still passes.
 - `src/tables.rs` is generated and over its limit, so the honest fix is an
-  override with a comment, not a split.
+  rule with `apply: ignore` and a comment, not a split.
 
 `tests/it/skill_fixture.rs` pins that state, so `just check` fails the moment the
 fixture drifts. An ungated fixture rots silently: mindtape's skill sandbox

@@ -440,15 +440,15 @@ footer a { color: var(--amber); }
     <div class="features-grid">
       <div class="feature-card">
         <h3>Language-Aware</h3>
-        <p>Powered by tokei, LineCop recognizes 200+ languages. Set limits per language &mdash; 500 lines for Rust, 200 for Markdown, 400 for Python.</p>
+        <p>Powered by tokei, LineCop recognizes 200+ languages. Set a default cap, then narrow it per language or path with restrictions and rules.</p>
       </div>
       <div class="feature-card">
         <h3>Flexible Counting</h3>
         <p>Count total lines, code-only, or code + comments. Choose the mode that matches your team&rsquo;s conventions.</p>
       </div>
       <div class="feature-card">
-        <h3>Glob Overrides</h3>
-        <p>Need a higher limit for generated files? Exclude vendor code? Cap a doc agents load whole with <code>max_bytes</code>, so paragraph-long lines still count. Per-file <code>.gitignore</code>-style patterns let you fine-tune enforcement.</p>
+        <h3>Groups and Rules</h3>
+        <p>Name a group of paths and languages, then apply a restriction or <code>ignore</code> with an ordered rule. A byte cap holds docs agents load whole, so paragraph-long lines still count.</p>
       </div>
       <div class="feature-card">
         <h3>JSON Schema</h3>
@@ -468,11 +468,11 @@ footer a { color: var(--amber); }
       </div>
       <div class="feature-card">
         <h3>Hidden Directories</h3>
-        <p>Set <code>include_hidden: true</code> (or pass <code>--hidden</code>) to hold scripts under <code>.just/</code> or <code>.github/</code> to the same limits. VCS metadata stays out.</p>
+        <p>Set <code>hidden: true</code> (or pass <code>--hidden</code>) to hold scripts under <code>.just/</code> or <code>.github/</code> to the same limits. VCS metadata stays out.</p>
       </div>
       <div class="feature-card">
         <h3>Zero Config Start</h3>
-        <p>Run <code>linecop init</code> to generate a starter <code>.linecop.yaml</code> with sensible defaults. Tweak from there.</p>
+        <p>Run <code>linecop init</code> to write <code>version: 1</code> and a 500-line default, then add groups and rules as the repo grows.</p>
       </div>
     </div>
   </div>
@@ -486,34 +486,46 @@ footer a { color: var(--amber); }
     <h2 class="section-title">Configuration</h2>
     <div class="config-example">
 <pre><code class="language-yaml"># .linecop.yaml
-limits:
-  Rust: 500
-  Markdown: 200
-  Python: 400
+version: 1
+count: total  # total | code | code-comments
 
-count_mode: total  # total | code | code-comments
+default:
+  file: { lines: 500, bytes: 40000, message: split this file }
+  comment-block: 4
+  comment-lines: 40
 
-overrides:
-  - pattern: "src/generated_*.rs"
-    limit: 1000
-  - pattern: "CONTRIBUTING.md"  # loaded whole by agents
-    max_bytes: 14000
-  - pattern: "RESEARCH.md"
-    exclude: true
+restrictions:
+  source: { comment-block: 4, comment-lines: 40 }
+  docs: { file: 200 }
+  generated: { file: { lines: 1000, message: regenerate } }
 
-exclude_dirs:
-  - target
-  - node_modules
+groups:
+  generated: [{ path: "src/generated_*.rs" }]
+  markdown: [{ language: Markdown }]
+  vendored: [{ path: "vendor/**" }]
 
-include_hidden: false  # scan .just/scripts, .github/scripts, ...</code></pre>
-      <p>Keep your configs in <code>.config/</code>? Set <code>root: ..</code> and every pattern reads from the repo again. A bare <code>linecop</code> finds it there.</p>
+rules:
+  - { where: vendored, apply: ignore }
+  - { where: generated, apply: [source, generated] }
+  - { where: "languages.Rust &amp;&amp; !generated", apply: source }
+  - { where: markdown, apply: docs }
+
+scopes:
+  comment-block: { gap: 0, message: split that comment }
+  todo: { select: comment-block, contains: TODO, gap: 0, message: too many TODOs }
+
+hidden: false  # scan .just/scripts, .github/scripts, ...</code></pre>
+      <p>Rules run in order; every match overlays its restriction field by field, and a matching <code>ignore</code> stops the file. Caps are lines or <code>{ lines, bytes, message }</code>, and <code>false</code> disables one measure.</p>
+      <p>Keep your configs in <code>.config/</code>? Set <code>root: ..</code> and every selector reads from the repo again. A bare <code>linecop</code> finds it there.</p>
 <pre><code class="language-yaml"># .config/linecop.yaml
 root: ..  # the repo, one level up
-limits:
-  Markdown: 200
-overrides:
-  - pattern: "CHANGELOG.md"  # read from root, so it reaches ./CHANGELOG.md
-    exclude: true</code></pre>
+default: { file: 500 }
+restrictions:
+  docs: { file: 200 }
+groups: { changelog: [{ path: "CHANGELOG.md" }] }
+rules:
+  - { where: languages.Markdown, apply: docs }
+  - { where: changelog, apply: ignore }</code></pre>
     </div>
   </div>
 </section>

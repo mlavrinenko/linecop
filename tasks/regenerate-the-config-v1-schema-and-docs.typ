@@ -5,7 +5,7 @@
   kind: "docs",
   difficulty: 4,
   tags: ("docs", "stateless"),
-  status: wip(2026, 11, 14),
+  status: done(2026, 11, 14),
   links: parent("rework-config-around-groups-restrictions-and-rules.typ")
     + depends-on(
       "replace-the-config-shape-with-groups-restrictions-and-rules.typ",
