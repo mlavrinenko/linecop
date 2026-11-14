@@ -6,6 +6,8 @@
       inputs.nixpkgs.follows = "nixpkgs";
     };
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
+    # Typst-native static site generator that builds the docs under www/.
+    tola.url = "github:tola-rs/tola-ssg/v0.7.1";
   };
 
   outputs =
@@ -13,6 +15,7 @@
       flake-utils,
       naersk,
       nixpkgs,
+      tola,
       ...
     }:
     flake-utils.lib.eachDefaultSystem (
@@ -23,7 +26,6 @@
         };
 
         naersk' = pkgs.callPackage naersk { };
-
       in
       {
         # For `nix build` & `nix run`:
@@ -45,7 +47,21 @@
             rust-analyzer
             tokei
             jq
+            yq
             yamllint
+            # typst builds the site through tola and renders the Markdown
+            # copies through tinymist's bundled typlite; typstyle formats
+            # the Typst sources.
+            typst
+            typstyle
+            tinymist
+            tola.packages.${system}.default
+            # The prose gate: Vale reads .typ through typst2vast. Neither
+            # package is in the pinned nixpkgs, so the shell builds both.
+            (pkgs.callPackage ./nix/vale.nix {
+              buildGoModule = pkgs.buildGoModule.override { go = pkgs.go_1_26; };
+            })
+            (pkgs.callPackage ./nix/typst2vast.nix { })
           ];
         };
       }
