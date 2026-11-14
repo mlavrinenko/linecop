@@ -1,7 +1,29 @@
+#![deny(missing_docs)]
+
+//! Line-aware size limits for a codebase.
+
+//! The crate runs the same pipeline as the `linecop` binary: discover and
+//! load a config, count files with `tokei`, resolve each file's caps and
+//! report the gauges that breach them.
+
+//! # Public API
+//!
+//! [`run`], [`check_content`], [`explain`], [`config`], [`checker`],
+//! [`report`] and [`RunOptions`].
+
+//! [`checker::CheckReport`], [`checker::Gauge`], [`checker::ScopeGauge`],
+//! [`report::Format`] and [`report::print`].
+
+//! [`init`], [`schema`] and [`discovery::ConfigSearch`] are public for the
+//! binary; `comment` and `counter` are internal.
+
+//! `SemVer`: a 0.x patch keeps this API, a 0.x minor may break it and names
+//! each break in `CHANGELOG.md`. See `CONTRIBUTING.md`.
+
 pub mod checker;
-pub mod comment;
+pub(crate) mod comment;
 pub mod config;
-pub mod counter;
+pub(crate) mod counter;
 pub mod discovery;
 mod explain;
 pub mod init;
@@ -18,8 +40,10 @@ use anyhow::{Context as _, Result, bail};
 
 use crate::report::Format;
 
-/// Options controlling a linecop run.
+/// Options controlling a run; build it with [`RunOptions::new`] and set
+/// the fields you need.
 #[allow(clippy::struct_excessive_bools)]
+#[non_exhaustive]
 pub struct RunOptions<'a> {
     /// Explicit config path (from `--config`). When `None`, config is discovered automatically.
     pub config_path: Option<&'a Path>,
@@ -39,19 +63,43 @@ pub struct RunOptions<'a> {
     pub count: Option<config::Count>,
     /// Skip config discovery and start from the built-in 500-line default.
     pub no_config: bool,
-    /// Baseline percentage (1-100). Files at or above this percentage of their
-    /// limit are reported. Default: 100 (only files strictly over the limit).
+    /// Baseline percentage (1-100); 100 reports only files over the limit.
     pub baseline: u8,
-    /// Show only the N files with the least headroom, worst gauge first. The
-    /// baseline still decides the exit code.
+    /// Show the N files with the least headroom; the baseline sets the exit code.
     pub top: Option<usize>,
-    /// Scan dot-prefixed files and directories, overriding `hidden` from the
-    /// config when set.
+    /// Scan dot-prefixed paths, overriding the config's `hidden`.
     pub hidden: bool,
 }
 
-/// Runs the check pipeline over `path`, else the config's `root`, else `.`;
-/// `true` means violations, while an error means the check never ran.
+impl<'a> RunOptions<'a> {
+    /// The defaults: repository config search, text output, 100% baseline.
+    #[must_use]
+    pub fn new() -> Self {
+        Self {
+            config_path: None,
+            config_search: discovery::ConfigSearch::Repo,
+            quiet: false,
+            format: Format::Text,
+            no_config_warning: false,
+            limits: &[],
+            ignores: &[],
+            count: None,
+            no_config: false,
+            baseline: 100,
+            top: None,
+            hidden: false,
+        }
+    }
+}
+
+impl<'a> Default for RunOptions<'a> {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+/// Runs the check over `path`, else the config's `root`, else `.`.
+/// Returns `true` on a breach.
 /// # Errors
 /// Fails if the path is missing, or loading, counting or output fails.
 pub fn run(path: Option<&Path>, opts: &RunOptions<'_>) -> Result<bool> {
@@ -80,7 +128,6 @@ pub fn run(path: Option<&Path>, opts: &RunOptions<'_>) -> Result<bool> {
     Ok(violated)
 }
 
-/// Loads the config for `start`, applies CLI overrides, and warns when none is found.
 fn load_config(start: &Path, opts: &RunOptions<'_>) -> Result<config::Config> {
     let start_abs = std::path::absolute(start)?;
     let cwd = std::env::current_dir()?;
@@ -120,7 +167,6 @@ fn load_config(start: &Path, opts: &RunOptions<'_>) -> Result<config::Config> {
 }
 
 /// Explains how one file's caps resolve.
-///
 /// # Errors
 /// Fails when the path is missing, unscannable, or the config is invalid.
 pub fn explain(path: &Path, opts: &RunOptions<'_>) -> Result<String> {
@@ -147,10 +193,10 @@ pub fn explain(path: &Path, opts: &RunOptions<'_>) -> Result<String> {
     Ok(explain::render(&file.path, &file.language, &explanation))
 }
 
-/// Checks one in-memory buffer against `config` without reading the filesystem;
-/// `path` selects rules but need not exist, and `language` overrides detection.
+/// Checks one in-memory buffer against `config` without reading the filesystem.
+/// `path` selects rules and `language` overrides detection.
 /// # Errors
-/// Fails without a language, or when a comment cap needs non-UTF-8 text.
+/// Fails without a language, a valid config, or UTF-8 comment text.
 pub fn check_content(
     path: &Path,
     source: &[u8],
@@ -164,7 +210,6 @@ pub fn check_content(
     checker::check_source(&file, source, &resolver, baseline)
 }
 
-/// The built-in config, with CLI patterns matched from the scan root.
 fn fallback(start: &Path) -> Result<config::Config> {
     let mut config = config::Config::fallback();
     let root = std::fs::canonicalize(start)?;
@@ -178,7 +223,6 @@ fn fallback(start: &Path) -> Result<config::Config> {
     Ok(config)
 }
 
-/// Why the scan skipped a file that exists.
 fn unscanned_reason(path: &Path) -> Result<String> {
     let source =
         std::fs::read(path).with_context(|| format!("failed to read {}", path.display()))?;
@@ -188,10 +232,6 @@ fn unscanned_reason(path: &Path) -> Result<String> {
     Ok("linecop has no counter for it".to_owned())
 }
 
-/// `target` as a path from `base`, both canonical, so a scan of the config's
-/// `root` prints paths the way a scan of the same path typed in `base` would:
-/// `.` for `base` itself, `src` below it, `..` above it. `target` unchanged
-/// when the two share no root, as on two Windows drives.
 fn relative_to(target: &Path, base: &Path) -> PathBuf {
     let shared = target
         .components()
@@ -217,25 +257,15 @@ fn relative_to(target: &Path, base: &Path) -> PathBuf {
 #[cfg(test)]
 mod tests {
     use super::{RunOptions, relative_to, run};
-    use crate::report::Format;
     use std::io::Write;
     use std::path::Path;
 
     fn opts_with_config(path: &Path) -> RunOptions<'_> {
-        RunOptions {
-            config_path: Some(path),
-            config_search: crate::discovery::ConfigSearch::default(),
-            quiet: true,
-            format: Format::Text,
-            no_config_warning: true,
-            baseline: 100,
-            top: None,
-            hidden: false,
-            limits: &[],
-            ignores: &[],
-            count: None,
-            no_config: false,
-        }
+        let mut opts = RunOptions::new();
+        opts.config_path = Some(path);
+        opts.quiet = true;
+        opts.no_config_warning = true;
+        opts
     }
 
     #[test]
@@ -284,45 +314,20 @@ mod tests {
     fn run_no_config_uses_fallback() {
         let dir = tempfile::tempdir().expect("tempdir");
 
-        // Small file — should pass with 500-line default
         let rs_path = dir.path().join("hello.rs");
         let mut file = std::fs::File::create(&rs_path).expect("create");
         writeln!(file, "fn main() {{}}").expect("write");
 
-        let opts = RunOptions {
-            config_path: None,
-            config_search: crate::discovery::ConfigSearch::default(),
-            quiet: true,
-            format: Format::Text,
-            no_config_warning: true,
-            baseline: 100,
-            top: None,
-            hidden: false,
-            limits: &[],
-            ignores: &[],
-            count: None,
-            no_config: false,
-        };
+        let mut opts = RunOptions::new();
+        opts.quiet = true;
+        opts.no_config_warning = true;
         let has_violations = run(Some(dir.path()), &opts).expect("run");
         assert!(!has_violations);
     }
 
     #[test]
     fn run_nonexistent_root_path() {
-        let opts = RunOptions {
-            config_path: None,
-            config_search: crate::discovery::ConfigSearch::default(),
-            quiet: true,
-            format: Format::Text,
-            no_config_warning: true,
-            baseline: 100,
-            top: None,
-            hidden: false,
-            limits: &[],
-            ignores: &[],
-            count: None,
-            no_config: false,
-        };
+        let opts = RunOptions::new();
         let result = run(Some(Path::new("/nonexistent/path")), &opts);
         let err = result.expect_err("should fail for nonexistent path");
         assert!(err.to_string().contains("scan path does not exist"));
@@ -348,10 +353,8 @@ mod tests {
             "config alone leaves the dot-directory unscanned"
         );
 
-        let opts = RunOptions {
-            hidden: true,
-            ..opts_with_config(&cfg_path)
-        };
+        let mut opts = opts_with_config(&cfg_path);
+        opts.hidden = true;
         assert!(
             run(Some(dir.path()), &opts).expect("run"),
             "--hidden reaches it"
@@ -372,20 +375,8 @@ mod tests {
         let mut cfg_file = std::fs::File::create(&cfg_path).expect("create");
         write!(cfg_file, "version: 1\ndefault: 5\n").expect("write");
 
-        let opts = RunOptions {
-            config_path: Some(&cfg_path),
-            config_search: crate::discovery::ConfigSearch::default(),
-            quiet: true,
-            format: Format::Text,
-            no_config_warning: true,
-            baseline: 80,
-            top: None,
-            hidden: false,
-            limits: &[],
-            ignores: &[],
-            count: None,
-            no_config: false,
-        };
+        let mut opts = opts_with_config(&cfg_path);
+        opts.baseline = 80;
         let has_violations = run(Some(dir.path()), &opts).expect("run");
         assert!(has_violations, "4 lines >= 80% of 5 = 4");
     }

@@ -1,8 +1,6 @@
 //! The in-memory entry point checks bytes through the same pipeline as `run`.
 
 use linecop::config::{self, Config};
-use linecop::discovery::ConfigSearch;
-use linecop::report::Format;
 use linecop::{RunOptions, check_content, run};
 use std::path::Path;
 
@@ -22,20 +20,10 @@ fn run_and_check_content_agree_on_one_fixture() {
     std::fs::create_dir(dir.path().join("src")).expect("mkdir");
     std::fs::write(dir.path().join("src/lib.rs"), BIG).expect("write");
 
-    let opts = RunOptions {
-        config_path: Some(&cfg_path),
-        config_search: ConfigSearch::default(),
-        quiet: true,
-        format: Format::Text,
-        no_config_warning: true,
-        baseline: 100,
-        hidden: false,
-        limits: &[],
-        ignores: &[],
-        count: None,
-        top: None,
-        no_config: false,
-    };
+    let mut opts = RunOptions::new();
+    opts.config_path = Some(&cfg_path);
+    opts.quiet = true;
+    opts.no_config_warning = true;
     assert!(run(Some(dir.path()), &opts).expect("run"));
 
     let config = config::load(&cfg_path).expect("load");

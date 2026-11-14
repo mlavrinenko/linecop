@@ -32,7 +32,10 @@ jobs:
       - name: Format check
         run: just fmt-check
 
-      - name: Clippy + tests + file size
+      - name: API docs and doctests
+        run: just docs
+
+      - name: Clippy + tests + docs + file size
         run: just check
 
   coverage:

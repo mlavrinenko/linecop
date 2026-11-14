@@ -18,7 +18,8 @@ pub struct FileStats {
     pub code: u64,
     /// Comment lines only, including nested blobs.
     pub comments: u64,
-    /// Blank lines only, including nested blobs.
+    /// Blank lines only, including nested blobs; read by the counter tests.
+    #[allow(dead_code)]
     pub blanks: u64,
     /// File size in bytes.
     pub bytes: u64,

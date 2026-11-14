@@ -1,3 +1,5 @@
+//! Generates the JSON Schema for `.linecop.yaml`.
+
 use anyhow::Result;
 use schemars::schema_for;
 

@@ -164,18 +164,18 @@ fn main() -> ExitCode {
 
 /// The options every path-taking command shares.
 fn run_options(cli: &Cli) -> RunOptions<'_> {
-    RunOptions {
-        config_path: cli.config.as_deref(),
-        config_search: cli.config_search,
-        quiet: cli.quiet,
-        format: cli.format,
-        no_config_warning: cli.no_config_warning,
-        limits: &cli.limit,
-        ignores: &cli.ignore,
-        count: cli.count,
-        no_config: cli.no_config,
-        baseline: cli.baseline,
-        top: cli.top,
-        hidden: cli.hidden,
-    }
+    let mut opts = RunOptions::new();
+    opts.config_path = cli.config.as_deref();
+    opts.config_search = cli.config_search;
+    opts.quiet = cli.quiet;
+    opts.format = cli.format;
+    opts.no_config_warning = cli.no_config_warning;
+    opts.limits = &cli.limit;
+    opts.ignores = &cli.ignore;
+    opts.count = cli.count;
+    opts.no_config = cli.no_config;
+    opts.baseline = cli.baseline;
+    opts.top = cli.top;
+    opts.hidden = cli.hidden;
+    opts
 }

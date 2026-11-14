@@ -4,9 +4,9 @@
 #![allow(clippy::indexing_slicing)]
 
 use assert_cmd::assert::Assert;
-use linecop::checker::{CheckReport, check};
-use linecop::config::{Resolver, load};
-use linecop::counter;
+use linecop::check_content;
+use linecop::checker::CheckReport;
+use linecop::config::load;
 
 use crate::common::{linecop, write_config};
 
@@ -34,17 +34,23 @@ fn stdout(assertion: &Assert) -> String {
     String::from_utf8_lossy(&assertion.get_output().stdout).into_owned()
 }
 
-/// Counts `files` under a fresh temp tree and checks them at `baseline`.
+/// Checks `files` under a fresh temp tree through the in-memory entry point.
 fn report(config: &str, files: &[(&str, &str)], baseline: u8) -> CheckReport {
     let dir = tempfile::tempdir().expect("tempdir");
-    for (path, contents) in files {
-        std::fs::write(dir.path().join(path), contents).expect("write file");
-    }
     let cfg = write_config(dir.path(), config);
     let config = load(&cfg).expect("load config");
-    let files = counter::count(dir.path(), &config).expect("count");
-    let resolver = Resolver::new(&config).expect("resolver");
-    check(&files, &resolver, baseline).expect("check")
+    let mut report = CheckReport::default();
+    for (path, contents) in files {
+        let full = dir.path().join(path);
+        if let Some(parent) = full.parent() {
+            std::fs::create_dir_all(parent).expect("create parent");
+        }
+        std::fs::write(&full, contents).expect("write file");
+        let checked = check_content(&full, contents.as_bytes(), &config, None, baseline)
+            .expect("check_content");
+        report.files.extend(checked.files);
+    }
+    report
 }
 
 /// The report entry whose file name is `name`.

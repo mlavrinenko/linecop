@@ -5,9 +5,11 @@
   kind: "docs",
   difficulty: 3,
   tags: ("docs", "stateless"),
-  status: proposed(2026, 11, 13),
+  status: done(2026, 11, 14),
   links: depends-on("add-a-top-flag-to-show-the-n-closest-files.typ")
-    + depends-on("replace-the-config-shape-with-groups-restrictions-and-rules.typ")
+    + depends-on(
+      "replace-the-config-shape-with-groups-restrictions-and-rules.typ",
+    )
     + depends-on("apply-config-rules-in-one-resolver.typ")
     + depends-on("add-breach-messages-to-config-caps.typ")
     + depends-on("add-cli-limit-overrides.typ")

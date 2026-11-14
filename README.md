@@ -96,8 +96,12 @@ JSON output carries `path`, `language`, each file gauge with its limit and basel
 
 ## Library
 
+`run` checks a path, `explain` renders one file's resolved caps, and
 `check_content` checks a buffer that is not on disk; the path selects rules but
-is never read, and `language` overrides extension or shebang detection.
+is never read, and `language` overrides extension or shebang detection. The
+stable API is those three, the `config` model, `CheckReport`, `Gauge`,
+`ScopeGauge`, `Format` and `report::print`; `cargo doc --open` has the full
+reference. `comment` and `counter` are internal.
 
 ```rust
 let report = linecop::check_content(path, source, &config, None, 100)?;

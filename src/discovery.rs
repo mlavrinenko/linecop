@@ -26,7 +26,7 @@ fn is_repo_root(dir: &Path) -> bool {
 /// `.linecop.yaml` then `.config/linecop.yaml` in each directory.
 /// [`ConfigSearch`] sets where the walk ends; returns the first path or `None`.
 #[must_use]
-pub fn find_config(start: &Path, cwd: &Path, search: ConfigSearch) -> Option<PathBuf> {
+pub(crate) fn find_config(start: &Path, cwd: &Path, search: ConfigSearch) -> Option<PathBuf> {
     let start = std::fs::canonicalize(start).unwrap_or_else(|_| start.to_path_buf());
     let cwd = std::fs::canonicalize(cwd).unwrap_or_else(|_| cwd.to_path_buf());
     let mut dirs: Vec<&Path> = start.ancestors().collect();

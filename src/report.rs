@@ -1,3 +1,5 @@
+//! Renders a [`CheckReport`] as text, JSON or paths.
+
 use std::cmp::Ordering;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::Write;

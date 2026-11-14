@@ -9,55 +9,57 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ### Added
 
-- `explain FILE` prints the effective count mode, the `default`, every matching
-  rule with the group selector that matched and the caps it applied, and the
-  final caps; CLI `--limit` and `--ignore` rules show in the chain. An ignored
-  or capless file says so, and a missing or unscannable path exits `2`
-- `--top N` prints the N capped files with the least headroom, one row per
-  file for its worst gauge, sorted by ratio, overage and path. `---` marks a
-  gauge over its limit, `~~~` one at or above `--baseline`; a near row keeps
-  the measure's message, the exit code follows `--baseline`, and JSON selects
-  the top files with every gauge and a `status`
-- CLI limit overrides. `--limit [LANG=]LINES` appends a rule after the
-  config's, bare for every file and `LANG=` for one language; a bare limit
-  lands before every named one whatever the flag order, and a config `ignore`
-  still stops the file. `--ignore PATTERN` appends a gitignore-style ignore
-  rule, `--count` overrides the count mode, `--no-config` skips discovery and
-  starts at 500 without the missing-config warning, and `--config -` reads the
-  config from stdin with the working directory as its root. Two bare values, a
-  language named twice, a bad number or a bad pattern exit `2`
+- `explain FILE` prints the count mode, `default`, each matching rule with its
+  selector and caps, and the final caps; CLI `--limit`/`--ignore` rules show in
+  the chain. An ignored or capless file says so; a missing or unscannable path
+  exits `2`
+- `--top N` prints the N files with the least headroom, one row each for the
+  worst gauge, sorted by ratio, overage and path. `---` marks over the limit,
+  `~~~` near it; `--baseline` sets the exit code, and JSON carries every gauge
+  and a `status`
+- CLI limit overrides. `--limit [LANG=]LINES` appends a rule after the config's,
+  bare for every file and `LANG=` for one language; a bare limit lands before
+  every named one whatever the flag order, and a config `ignore` still stops the
+  file. `--ignore PATTERN` appends a gitignore-style rule, `--count` overrides
+  the mode, `--no-config` starts at 500 without the warning, and `--config -`
+  reads stdin rooted at the working directory. Two bare values, a language
+  twice, a bad number or a bad pattern exit `2`
 - Scoped caps in `limits` and `overrides`. `limits` takes a scalar (the `file`
-  line cap) or a `{ file, comment, comments }` map, and each cap is a line
-  count or `{ lines, bytes }`; `comments` takes lines only. `comment` caps one
-  comment block and reports its 1-based range; `comments` caps all comment
-  lines in the file from tokei's count, independent of `count_mode`. `scopes`
-  tunes the built-in scopes and defines custom ones. An override's unset cap
-  fields fall back to the language's cap for that scope, and `limit`/`max_bytes`
-  remain aliases for `file.lines`/`file.bytes`
+  cap) or a `{ file, comment, comments }` map, each cap a line count or
+  `{ lines, bytes }`; `comments` takes lines only. `comment` caps one block and
+  reports its range; `comments` caps every comment line from tokei's count,
+  independent of `count_mode`. `scopes` tunes the built-ins and defines custom
+  ones. An override's unset fields fall back to the language's cap, and
+  `limit`/`max_bytes` remain aliases
 - Custom scopes. `scopes.<name>` defines a measure with `select: comment-block`
-  or `comment-lines`, an optional case-sensitive `contains` substring, `gap` for
-  blocks and a required `message`. A `default`, restriction or rule names it
-  like a built-in; an unknown name is a config error. `contains` filters comment
-  nodes before gap merging, and a `comment-lines` scope counts matching lines
-  per file and takes lines only
+  or `comment-lines`, an optional case-sensitive `contains`, `gap` for blocks
+  and a required `message`. A `default`, restriction or rule names it like a
+  built-in; an unknown name is a config error. `contains` filters nodes before
+  gap merging, and `comment-lines` counts matching lines per file, lines only
 - Cap messages. Every cap takes a one-line `message`, printed once per measure
-  per file on over and near rows. The cap's message wins over
-  `scopes.<measure>.message`, which wins over the built-in sentence; a later
-  rule that changes a cap drops an unset message instead of inheriting the
-  broader one, and `scopes.file.message` is the file cap's fallback
-- `check_content`, a library entry point that checks an in-memory buffer with an
-  explicit or detected language and no filesystem read. Groups, rules, count
-  mode and every cap apply exactly as in `run`
+  per file on over and near rows. The cap's message beats
+  `scopes.<measure>.message`, which beats the built-in sentence; a later rule
+  drops an unset message instead of inheriting a broader one, and
+  `scopes.file.message` is the file cap's fallback
+- `check_content`, a library entry point for an in-memory buffer with an
+  explicit or detected language and no filesystem read
 
 ### Changed
 
-- **Breaking:** JSON output gains a `scopes` array on every violation. Each
-  entry names a breaching `scope` and carries `start`/`end` for a comment block,
-  `count`/`limit`/`baseline-limit` for lines, `bytes`/`max_bytes`/
-  `baseline-max-bytes` for bytes, and `message`, each only when it applies
+- The public library API is documented; `#![deny(missing_docs)]` keeps every
+  public item covered, and `cargo doc` plus the doctests run in CI. The surface
+  is `run`, `check_content`, `explain`, `config`, `CheckReport`, `FileReport`,
+  `Gauge`, `ScopeGauge`, `Format` and `report::print`
 
-- **Breaking:** the minimum supported Rust version is 1.90, up from 1.85, for
-  ast-grep's tree-sitter grammars
+- **Breaking:** `comment` and `counter` are `pub(crate)`, and `Config`, `Cap`,
+  `CheckReport`, `Gauge`, `ScopeGauge` and `RunOptions` are
+  `#[non_exhaustive]`; build `RunOptions` with `RunOptions::new`
+
+- **Breaking:** JSON output gains a `scopes` array on every violation, with
+  `scope`, a block `start`/`end`, `count`/`limit`/`baseline-limit`,
+  `bytes`/`max_bytes`/`baseline-max-bytes` and `message` where they apply
+
+- **Breaking:** the MSRV is 1.90, up from 1.85 for ast-grep's grammars
 
 - A `comments` cap on a literate language (Markdown, MDX, Plain Text) is
   rejected, in `limits` at load and in an override when the file is reached,

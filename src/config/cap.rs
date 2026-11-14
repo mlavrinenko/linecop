@@ -9,10 +9,11 @@ use serde::ser::SerializeMap as _;
 use serde::{Deserialize, Deserializer, Serialize, Serializer};
 
 /// The cap on one measure: a line count, a byte count, a message, or a mix.
+/// A scalar in YAML is the line count; a map spells out the fields.
 ///
-/// A scalar in YAML is the line count; `{ lines, bytes, message }` spells the
-/// fields out. A cap with neither `lines` nor `bytes` is invalid.
+/// The struct is `#[non_exhaustive]`; build it with [`Cap::new`].
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Cap {
     /// The line cap, if any.
     pub lines: Option<u64>,

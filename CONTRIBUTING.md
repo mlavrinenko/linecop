@@ -21,6 +21,22 @@ direnv needs no worktrunk config of its own. A new worktree runs `direnv allow`;
 before the fast-forward `just check` and `mt check --commits main..HEAD` run,
 and the second refuses a branch that names a task still `wip`.
 
+## Versioning
+
+SemVer applies with one pre-1.0 rule: a patch never breaks the public API, and
+a minor may. Every break gets a `**Breaking:**` bullet in `CHANGELOG.md`, so a
+user can route upgrades. 0.9.0 is the first such minor.
+
+The stable API is `run`, `check_content`, `explain`, `config`, `CheckReport`,
+`FileReport`, `Gauge`, `ScopeGauge`, `Format` and `report::print`; `init`,
+`schema` and `discovery::ConfigSearch` stay public for the binary. `Config`,
+`Cap`, `CheckReport`, `Gauge`, `ScopeGauge` and `RunOptions` are
+`#[non_exhaustive]`, and `RunOptions::new` builds the defaults, so adding a
+field is not a break. The `comment` and `counter` modules are internal.
+
+At 1.0, `cargo-semver-checks` joins CI; before 1.0 this policy and the
+changelog are the gate.
+
 ## Releasing
 
 Bump `version` in `Cargo.toml` (and `Cargo.lock`), give the release a dated

@@ -1,3 +1,5 @@
+//! The configuration model: caps, scopes, groups, restrictions and rules.
+
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::{Path, PathBuf};
 use std::str::FromStr;
@@ -9,6 +11,7 @@ use serde::{Deserialize, Serialize};
 use tokei::LanguageType;
 
 mod cap;
+mod explanation;
 mod expr;
 mod group;
 mod resolve;
@@ -19,11 +22,9 @@ mod scope;
 mod tests;
 
 pub use cap::{Cap, CapSet, CapValue};
+pub use explanation::{Explanation, MatchedGroup, MatchedRestriction, MatchedRule};
 pub use group::{CompiledGroup, Group, Selector};
-pub use resolve::{
-    CapSource, EffectiveCap, EffectiveCaps, Explanation, MatchedGroup, MatchedRestriction,
-    MatchedRule, Resolution, Resolver,
-};
+pub use resolve::{CapSource, EffectiveCap, EffectiveCaps, Resolution, Resolver};
 pub use restriction::Restriction;
 pub use rule::{Apply, Rule};
 pub use scope::{Gap, ResolvedScope, Scope, Select};
@@ -49,7 +50,9 @@ pub enum Count {
 /// One `--limit [LANG=]LINES` value: a line cap for one language or every file.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Limit {
+    /// The language to cap, or `None` for every file.
     pub language: Option<String>,
+    /// The line cap.
     pub lines: u64,
 }
 
@@ -86,9 +89,10 @@ impl FromStr for Limit {
     }
 }
 
-/// Top-level configuration for linecop.
+/// Top-level configuration; load it or start from [`Config::fallback`].
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
+#[non_exhaustive]
 pub struct Config {
     /// The config format version; must be `1`.
     pub version: u8,
@@ -124,7 +128,6 @@ pub struct Config {
 }
 
 impl Config {
-    /// The message `scopes.file` sets for a file-cap breach, if any.
     fn file_message(&self) -> Option<&str> {
         self.scopes
             .get("file")
@@ -364,7 +367,6 @@ fn validate_scopes(config: &Config) -> Result<()> {
     Ok(())
 }
 
-/// Rejects a blank message and one that spans lines.
 fn validate_message(message: &str, location: &str) -> Result<()> {
     if message.trim().is_empty() {
         bail!("{location}: `message` is empty");
@@ -406,7 +408,6 @@ pub(crate) fn language_for(
     )
 }
 
-/// The language named by the source's `#!` line, as tokei detects it.
 fn from_shebang(source: &[u8]) -> Option<LanguageType> {
     const READ_LIMIT: usize = 128;
     let first = source.split(|byte| *byte == b'\n').next()?;

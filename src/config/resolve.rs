@@ -7,61 +7,36 @@ use std::path::Path;
 use anyhow::{Context as _, Result};
 use evalexpr::{DefaultNumericTypes, Node, Operator, build_operator_tree};
 
+use super::explanation::{Explanation, MatchedGroup, MatchedRestriction, MatchedRule};
 use super::expr::language_for_alias;
 use super::{Apply, Cap, CapSet, CapValue, CompiledGroup, Config, Count, ResolvedScope, Rule};
 
 /// What a file resolves to under the rules.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Resolution {
+    /// A matching `ignore` rule stopped the check; no caps apply.
     Ignored,
+    /// The caps in force after every matching restriction.
     Capped(EffectiveCaps),
 }
 
 /// What set an effective cap.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum CapSource {
+    /// The config's `default` cap set.
     Default,
+    /// The last restriction that set the measure.
     Restriction(String),
-}
-
-/// A group in a matching rule's `where` expression that selected the file.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MatchedGroup {
-    pub name: String,
-    pub selector: String,
-}
-
-/// One restriction a matching rule applied, with the caps it set.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MatchedRestriction {
-    pub name: String,
-    pub caps: CapSet,
-}
-
-/// One matching rule with the selectors that matched and the restrictions it applied.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct MatchedRule {
-    pub number: usize,
-    pub r#where: String,
-    pub apply: Apply,
-    pub groups: Vec<MatchedGroup>,
-    pub restrictions: Vec<MatchedRestriction>,
-}
-
-/// The whole chain that decides one file's caps.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Explanation {
-    pub count: Count,
-    pub default: CapSet,
-    pub rules: Vec<MatchedRule>,
-    pub resolution: Resolution,
 }
 
 /// One effective cap with its provenance and resolved scope.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct EffectiveCap {
+    /// The cap value, or `false` when the measure is disabled.
     pub value: CapValue,
+    /// What set the value: the default or a restriction.
     pub source: CapSource,
+    /// The resolved scope, `None` for `file` or an unset measure.
     pub scope: Option<ResolvedScope>,
     /// The message when the cap sets none, for `file` or the scope.
     fallback_message: Option<String>,
@@ -91,7 +66,6 @@ pub struct EffectiveCaps {
 }
 
 impl EffectiveCaps {
-    /// Resolves every cap's source and scope.
     fn new(config: &Config, caps: &CapSet, sources: &BTreeMap<String, CapSource>) -> Self {
         let caps = caps
             .iter()
@@ -135,6 +109,7 @@ impl EffectiveCaps {
         self.get(name)?.scope.as_ref()
     }
 
+    /// What set the measure, if the set names it.
     #[must_use]
     pub fn source(&self, name: &str) -> Option<&CapSource> {
         Some(&self.get(name)?.source)
@@ -145,6 +120,7 @@ impl EffectiveCaps {
         self.caps.iter()
     }
 
+    /// Whether no measure is in force.
     #[must_use]
     pub fn is_empty(&self) -> bool {
         self.caps.is_empty()
@@ -168,9 +144,8 @@ struct CompiledRule<'a> {
 
 impl<'a> Resolver<'a> {
     /// Compiles every group and `where` expression in `config`.
-    ///
     /// # Errors
-    /// Fails when a group does not compile or a `where` expression does not parse.
+    /// Fails when a group or `where` expression does not parse.
     pub fn new(config: &'a Config) -> Result<Self> {
         let groups = config
             .groups
@@ -200,8 +175,7 @@ impl<'a> Resolver<'a> {
         self.config.count
     }
 
-    /// Resolves `path` in `language`: start at `default`, overlay every
-    /// matching rule's restrictions, and stop at a matching `ignore`.
+    /// Resolves `path` from `default` through every matching rule.
     #[must_use]
     pub fn resolve(&self, path: &Path, language: &str) -> Resolution {
         match self.match_path(path) {
@@ -234,7 +208,6 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    /// Walks the rules from `default`, recording provenance when `traced`.
     fn walk(&self, path: &Path, language: &str, traced: bool) -> (Resolution, Vec<MatchedRule>) {
         let mut caps = self.config.default.clone();
         let mut sources: BTreeMap<String, CapSource> = caps
@@ -265,7 +238,6 @@ impl<'a> Resolver<'a> {
         )
     }
 
-    /// The provenance of one matching rule.
     fn matched_rule(
         &self,
         idx: usize,
@@ -294,7 +266,6 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    /// Every group in the rule's expression that selected the file.
     fn matched_groups(&self, tree: &Node, path: &Path, language: &str) -> Vec<MatchedGroup> {
         let mut names = BTreeSet::new();
         collect_groups(tree, &mut names);
@@ -311,7 +282,6 @@ impl<'a> Resolver<'a> {
             .collect()
     }
 
-    /// The default-only caps, used when no group can reach the file.
     fn default_caps(&self) -> EffectiveCaps {
         let caps = &self.config.default;
         let sources = caps
@@ -321,8 +291,6 @@ impl<'a> Resolver<'a> {
         EffectiveCaps::new(self.config, caps, &sources)
     }
 
-    /// The path a group matches: relative to `base_dir` when the file lies
-    /// under it, else as written for a library caller's synthetic path.
     fn match_path<'p>(&self, path: &'p Path) -> Option<Cow<'p, Path>> {
         let Some(base) = self.config.base_dir.as_deref() else {
             return Some(Cow::Borrowed(path));
@@ -339,7 +307,6 @@ impl<'a> Resolver<'a> {
         }
     }
 
-    /// The path a virtual file matches: under `base_dir`, or as written.
     fn match_virtual_path<'p>(&self, path: &'p Path) -> Option<Cow<'p, Path>> {
         let Some(base) = self.config.base_dir.as_deref() else {
             return path.is_relative().then_some(Cow::Borrowed(path));
@@ -350,7 +317,6 @@ impl<'a> Resolver<'a> {
         path.is_relative().then_some(Cow::Borrowed(path))
     }
 
-    /// Overlays one restriction field by field and records its provenance.
     fn overlay(&self, caps: &mut CapSet, sources: &mut BTreeMap<String, CapSource>, name: &str) {
         let Some(restriction) = self.config.restrictions.get(name) else {
             return;
@@ -376,7 +342,6 @@ fn compile_rule(idx: usize, rule: &Rule) -> Result<CompiledRule<'_>> {
     })
 }
 
-/// The restriction names a rule applies, in order.
 fn applied_restrictions(apply: &Apply) -> Vec<&str> {
     match apply {
         Apply::Ignore => Vec::new(),
@@ -385,7 +350,6 @@ fn applied_restrictions(apply: &Apply) -> Vec<&str> {
     }
 }
 
-/// Collects the group names a `where` tree reads, ignoring `languages.<name>`.
 fn collect_groups<'a>(node: &'a Node, names: &mut BTreeSet<&'a str>) {
     if let Operator::VariableIdentifierRead { identifier } = node.operator()
         && !identifier.contains('.')
@@ -397,7 +361,6 @@ fn collect_groups<'a>(node: &'a Node, names: &mut BTreeSet<&'a str>) {
     }
 }
 
-/// Evaluates a validated `where` tree against one file.
 fn eval(
     node: &Node,
     groups: &BTreeMap<String, CompiledGroup>,

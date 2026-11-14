@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Config",
-  "description": "Top-level configuration for linecop.",
+  "description": "Top-level configuration; load it or start from [`Config::fallback`].",
   "type": "object",
   "properties": {
     "count": {

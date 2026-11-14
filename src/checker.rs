@@ -1,3 +1,5 @@
+//! Measures files against their resolved caps and carries every gauge.
+
 use std::path::PathBuf;
 
 use anyhow::{Context as _, Result};
@@ -27,6 +29,7 @@ struct FileInput<'a> {
 
 /// A measured count held against its cap.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[non_exhaustive]
 pub struct Gauge {
     /// The measured count (lines per the count mode, or bytes).
     pub count: u64,
@@ -61,6 +64,7 @@ impl Gauge {
 /// gauge has no range; a block gauge carries the block's first and last line
 /// and either or both of a line and a byte measurement.
 #[derive(Debug, Clone)]
+#[non_exhaustive]
 pub struct ScopeGauge {
     /// The measure's name, e.g. `comment-block` or a custom scope.
     pub scope: String,
@@ -118,6 +122,7 @@ impl FileReport {
 
 /// Every capped file the check measured, with every gauge.
 #[derive(Debug, Clone, Default)]
+#[non_exhaustive]
 pub struct CheckReport {
     /// One entry per file that has at least one effective gauge.
     pub files: Vec<FileReport>,
@@ -131,7 +136,6 @@ impl CheckReport {
     }
 }
 
-/// Selects the line count based on the configured count mode.
 fn select_count(file: &FileStats, count: Count) -> u64 {
     match count {
         Count::Total => file.total,
@@ -143,7 +147,11 @@ fn select_count(file: &FileStats, count: Count) -> u64 {
 /// Checks all files against their resolved caps, with `baseline` scaling every cap.
 /// # Errors
 /// Fails when a cap reaches a language its scope cannot measure.
-pub fn check(files: &[FileStats], resolver: &Resolver<'_>, baseline: u8) -> Result<CheckReport> {
+pub(crate) fn check(
+    files: &[FileStats],
+    resolver: &Resolver<'_>,
+    baseline: u8,
+) -> Result<CheckReport> {
     let count = resolver.count();
     let mut reports = Vec::new();
     for file in files {
@@ -159,7 +167,7 @@ pub fn check(files: &[FileStats], resolver: &Resolver<'_>, baseline: u8) -> Resu
 ///
 /// # Errors
 /// Fails when a comment cap needs text from non-UTF-8 bytes.
-pub fn check_source(
+pub(crate) fn check_source(
     file: &FileStats,
     source: &[u8],
     resolver: &Resolver<'_>,
