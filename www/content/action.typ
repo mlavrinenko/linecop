@@ -48,7 +48,7 @@ The action runs after a checkout. It puts the binary on `PATH` for the rest of t
   ..input-rows,
 )
 
-`paths` names one path, relative to the working directory. `args` is split on whitespace and passed through to linecop. Do not pass `--format` or `--quiet` in `args`; the action already selects JSON output and rejects either flag with exit code 2.
+`paths` names one path, relative to the working directory. `args` is split on whitespace and passed through to linecop. Do not pass `-q`, `--quiet`, or `--format` in `args`; the action already selects JSON output and rejects any of those flags with exit code 2.
 
 `version` defaults to the ref the action was called with. Set it when the workflow pins `@main` or a commit SHA, because those refs do not name a release tag.
 

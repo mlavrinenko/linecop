@@ -12,26 +12,33 @@ restrictions:
     file: 200
   doc_source:
     file: 400
+  # The site stylesheet is the design system in one file: tokens, components,
+  # the docket, the manual layout, and the responsive rules. It is
+  # deliberately longer than the default cap. This is the documented
+  # exemption; splitting it would scatter one cascade.
+  stylesheet:
+    file:
+      lines: 1600
 
 groups:
   review:
     - path: "REVIEW.md"
-  web:
-    - path: "www/**"
   generated:
     - path: "linecop-schema.json"
   doc_source:
     - path: "docs/**"
+  stylesheet:
+    - path: "www/assets/styles/*.css"
 
 rules:
   - where: review
-    apply: ignore
-  - where: web
     apply: ignore
   - where: generated
     apply: ignore
   - where: doc_source
     apply: doc_source
+  - where: stylesheet
+    apply: stylesheet
   - where: languages.Rust
     apply: source
   - where: languages.Markdown
