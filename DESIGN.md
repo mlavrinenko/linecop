@@ -55,6 +55,8 @@ header.
 - `patrol-line` is one line of either block. A marked line carries a step, a
   note id and a tab stop. Hover or focus lights every line with a shared step,
   dims the rest, and opens the note in `patrol-tooltip`.
+- `trace-hint` is the hand pointer on the first report row. It tells a reader
+  that the rows respond to hover, and it disappears when the trace starts.
 - `www/assets/scripts/landing.js` owns the trace. It is deferred and loaded on
   the landing only. Without it the page is still a readable config and report.
 - The Manual item in the masthead opens the route groups on hover or focus.

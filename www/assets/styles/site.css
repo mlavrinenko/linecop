@@ -553,25 +553,19 @@ body > p {
   width: 100%;
   max-width: var(--wrap);
   margin-inline: auto;
-  padding: clamp(2.2rem, 4vw, 3.6rem) clamp(1rem, 4vw, 3rem) 0;
+  padding: clamp(1.4rem, 3vw, 2.8rem) clamp(1rem, 4vw, 3rem) 0;
   grid-template-columns: minmax(0, 1fr) auto;
   gap: 1rem clamp(1.5rem, 4vw, 3rem);
   align-items: end;
 }
 
-.hero-title {
-  margin: 0 0 1rem;
-  font: 600 var(--step-4)/0.95 var(--font-display);
-  letter-spacing: -0.02em;
-  text-wrap: balance;
-}
-
 .hero-deck {
-  max-width: 56ch;
+  grid-column: 1 / -1;
   margin: 0;
-  color: var(--field-muted);
-  font-size: 1.08rem;
-  line-height: 1.6;
+  color: var(--field-ink);
+  font: 600 var(--step-2)/1.12 var(--font-display);
+  letter-spacing: -0.01em;
+  text-wrap: balance;
 }
 
 .hero-aside {
@@ -579,7 +573,6 @@ body > p {
   flex-wrap: wrap;
   align-items: center;
   gap: 0.8rem 1.2rem;
-  margin-top: 1.4rem;
 }
 
 .hero-meta {
@@ -598,28 +591,17 @@ body > p {
   margin-right: 0.75rem;
 }
 
-.hero-hint {
-  margin: 0 0 0.35rem;
-  color: var(--amber-soft);
-  font: 400 0.62rem/1.55 var(--font-mono);
-  letter-spacing: 0.06em;
-  text-align: right;
-  text-transform: uppercase;
-}
-
 .patrol {
   display: grid;
   width: 100%;
   max-width: var(--wrap);
   margin-inline: auto;
-  padding: clamp(1.6rem, 3vw, 2.6rem) clamp(1rem, 4vw, 3rem)
+  padding: clamp(0.8rem, 2.2vw, 1.8rem) clamp(1rem, 4vw, 3rem)
     clamp(2.4rem, 5vw, 4rem);
   grid-template-columns: minmax(0, 0.94fr) minmax(0, 1.06fr);
   gap: clamp(1rem, 2.5vw, 1.6rem);
   align-items: start;
 }
-
-
 
 /* The config sheet */
 
@@ -730,6 +712,31 @@ body > p {
 
 .patrol-line[data-step] {
   cursor: help;
+}
+
+/* The hover cue on the first report row */
+.trace-hint {
+  position: absolute;
+  top: 50%;
+  right: 0.1rem;
+  display: grid;
+  padding: 0.225rem;
+  border: 1px solid color-mix(in srgb, var(--amber-soft) 55%, transparent);
+  border-radius: 3px;
+  background: var(--field);
+  color: var(--amber-soft);
+  place-items: center;
+  transform: translateY(-50%);
+  pointer-events: none;
+}
+
+.trace-hint svg {
+  width: 0.9rem;
+  height: 0.9rem;
+}
+
+.patrol.is-tracing .trace-hint {
+  opacity: 0;
 }
 
 .patrol-line[data-step]::before {
@@ -1389,11 +1396,6 @@ pre:not(.terminal-body) code span[style*="#d73948"] {
     align-items: start;
   }
 
-  .hero-hint {
-    margin-top: 0.4rem;
-    text-align: left;
-  }
-
   .patrol {
     grid-template-columns: minmax(0, 1fr);
   }
@@ -1486,12 +1488,8 @@ pre:not(.terminal-body) code span[style*="#d73948"] {
     top: calc(100% + 1rem);
   }
 
-  .hero-inner {
-    padding-block: 2.2rem 0;
-  }
-
   .hero-deck {
-    font-size: 1.04rem;
+    font-size: 1.25rem;
   }
 
   .install-slip {
