@@ -185,12 +185,16 @@
 #let rail(current) = html.elem("nav", attrs: (
   class: "rail",
   "aria-label": "Manual navigation",
+  "data-pagefind-ignore": "",
 ))[
   #html.elem("p", attrs: (class: "rail-title"))[Manual]
   #rail-nav(current)
 ]
 
-#let rail-toggle(current) = html.elem("details", attrs: (class: "rail-toggle"))[
+#let rail-toggle(current) = html.elem("details", attrs: (
+  class: "rail-toggle",
+  "data-pagefind-ignore": "",
+))[
   #html.elem("summary")[Manual contents]
   #html.elem("nav", attrs: ("aria-label": "Manual contents"))[
     #rail-nav(current)
@@ -231,7 +235,11 @@
   let next = if index + 1 < flat-routes.len() {
     flat-routes.at(index + 1)
   } else { none }
-  html.elem("nav", attrs: (class: "page-nav", "aria-label": "Manual pages"))[
+  html.elem("nav", attrs: (
+    class: "page-nav",
+    "aria-label": "Manual pages",
+    "data-pagefind-ignore": "",
+  ))[
     #if previous != none {
       html.elem("a", attrs: (class: "prev", href: href(previous)))[
         #html.elem("span", attrs: (class: "label"))[Previous]

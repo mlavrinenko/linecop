@@ -56,6 +56,9 @@
             typstyle
             tinymist
             tola.packages.${system}.default
+            # `docs::build` indexes the site with pagefind after tola;
+            # www/templates/layout.typ loads the bundle at runtime.
+            pagefind
             # The prose gate: Vale reads .typ through typst2vast. Neither
             # package is in the pinned nixpkgs, so the shell builds both.
             (pkgs.callPackage ./nix/vale.nix {

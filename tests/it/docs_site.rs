@@ -111,3 +111,35 @@ fn every_route_has_a_page_and_every_page_has_a_route() {
         );
     }
 }
+
+#[test]
+fn the_site_shell_mounts_pagefind_search() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+
+    let layout =
+        fs::read_to_string(root.join("www/templates/layout.typ")).expect("read the page layout");
+    for needle in [
+        "class: \"search\", id: \"search\"",
+        "\"data-pagefind-body\": \"\"",
+        "pagefind-ui.js",
+    ] {
+        assert!(layout.contains(needle), "layout lacks {needle}");
+    }
+
+    let helpers =
+        fs::read_to_string(root.join("www/utils/site.typ")).expect("read the site helpers");
+    assert_eq!(
+        helpers.matches("\"data-pagefind-ignore\": \"\"").count(),
+        3,
+        "the rail, its toggle and the page nav stay out of the index"
+    );
+
+    let recipes = fs::read_to_string(root.join(".just/docs.just")).expect("read the docs recipes");
+    assert!(
+        recipes
+            .matches("pagefind --site www/public/linecop --silent")
+            .count()
+            >= 2,
+        "docs::build and docs::check index the built site"
+    );
+}

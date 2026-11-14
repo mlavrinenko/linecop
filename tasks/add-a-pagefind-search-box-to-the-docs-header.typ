@@ -5,11 +5,11 @@
   kind: "feat",
   difficulty: 3,
   tags: ("stateless", "docs"),
-  status: wip(
+  status: done(
     2026,
     11,
     15,
-  )[The layout, styles, build step and flake entry are in place; add the regression test and run the gate.],
+  )[just check passes; every page searches the built index and the rail and page links stay out of it.],
 )
 
 = AS-IS

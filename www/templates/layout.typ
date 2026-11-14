@@ -2,9 +2,32 @@
 // page of the manual, with the same masthead and a rail that names the rest
 // of the routes.
 #import "/templates/tola.typ": wrap-page
-#import "/utils/routes.typ": href, routes, site-url
+#import "/utils/routes.typ": href, prefix, routes, site-url
 #import "/utils/site.typ": (
   author, copyright, manual-menu, page-nav, rail, rail-toggle, version,
+)
+
+// Bootstrap Pagefind's search UI. `docs::build` runs pagefind over the built
+// site, so the UI bundle and the index land in www/public/linecop/pagefind/
+// under the /linecop prefix, outside tola's asset validator — which is why the
+// stylesheet and script are injected at runtime rather than linked here. Once
+// the bundle loads, mount PagefindUI into the masthead #search box and treat
+// the results drawer as a popup: an outside click or Escape closes it, and
+// focusing the input reopens it. The index stores root-relative URLs and
+// Pagefind resolves them against the deployment prefix. `tola serve` has no
+// index, so search only works in a built site.
+#let _search-init = (
+  "(function(){var p='"
+    + prefix
+    + "/pagefind/';"
+    + "var l=document.createElement('link');l.rel='stylesheet';l.href=p+'pagefind-ui.css';document.head.appendChild(l);"
+    + "var s=document.createElement('script');s.src=p+'pagefind-ui.js';s.onload=function(){var init=function(){"
+    + "new PagefindUI({element:'#search',showSubResults:true,showImages:false,bundlePath:p});"
+    + "var box=document.getElementById('search');if(!box)return;"
+    + "document.addEventListener('click',function(e){if(!box.contains(e.target)){box.classList.add('search--closed');}});"
+    + "box.addEventListener('focusin',function(){box.classList.remove('search--closed');});"
+    + "document.addEventListener('keydown',function(e){if(e.key==='Escape'){box.classList.add('search--closed');box.blur&&box.blur();}});"
+    + "};if(document.readyState!=='loading'){init();}else{document.addEventListener('DOMContentLoaded',init);}};document.head.appendChild(s);}());"
 )
 
 #let page = wrap-page(
@@ -58,6 +81,7 @@
         defer: "defer",
       ))[]
     }
+    html.script(_search-init)
   },
   view: (body, m) => {
     let route = m.at("route", default: "index")
@@ -81,6 +105,8 @@
               finds files over their limits
             ]
           ]
+          // Pagefind mounts its input here; the results drawer floats as a popup.
+          #html.elem("div", attrs: (class: "search", id: "search"))
           #html.elem("nav", attrs: (class: "topnav", "aria-label": "Primary"))[
             #manual-menu(route)
             #html.elem("a", attrs: (href: href("install")))[Install]
@@ -91,9 +117,12 @@
           ]
         ]
       ]
+      // data-pagefind-body scopes the search index to page content only, so
+      // the masthead and footer never leak into results.
       #html.elem("main", attrs: (
         id: "main",
         class: if landing { "page page--landing" } else { "page page--doc" },
+        "data-pagefind-body": "",
       ))[
         #if landing {
           body

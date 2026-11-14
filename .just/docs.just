@@ -38,8 +38,11 @@ build: gen
     # page whose facts changed.
     cd www && tola build --clean
     python3 www/site-check.py --fix
+    # Pagefind indexes the normalized pages and writes public/linecop/pagefind/,
+    # which the masthead loads at runtime (see www/templates/layout.typ).
+    pagefind --site www/public/linecop --silent
 
-# Serve the docs locally with hot reload
+# Serve the docs locally with hot reload (no search index)
 serve: gen
     cd www && tola serve
 
@@ -79,12 +82,13 @@ prose:
     fi
     vale --no-global --config=.config/vale.ini "${targets[@]}"
 
-# The docs gate: build, validate, Markdown drift and prose
+# The docs gate: build, index, validate, Markdown drift and prose
 check: gen
     #!/usr/bin/env bash
     set -euo pipefail
     (cd www && tola build --clean)
     python3 www/site-check.py --fix
+    pagefind --site www/public/linecop --silent
     (cd www && tola validate)
     just docs::_md-check
     just docs::prose
