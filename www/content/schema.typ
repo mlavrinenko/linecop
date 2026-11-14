@@ -8,7 +8,7 @@
   route: "schema",
 )
 
-`linecop schema` prints the JSON Schema for `.linecop.yaml`. The schema is generated from the same types the binary parses, so it tracks the config model in that release.
+`linecop schema` prints the JSON Schema for `.linecop.yaml`. linecop generates the schema from the same types the binary parses, so it tracks the config model in that release.
 
 The repository keeps the generated file at #link("https://github.com/mlavrinenko/linecop/blob/main/linecop-schema.json")[linecop-schema.json]. Use it as the schema a YAML language server reads, or vendor a copy next to your config.
 
@@ -46,7 +46,7 @@ default: 500
 
 The generated file is an ordinary JSON Schema document. It works with any editor or validator that reads JSON Schema draft 2020-12.
 
-== When the schema moves
+== After an upgrade
 
 The schema is part of the release, so a new config key arrives with the release that reads it. Regenerate a vendored copy after an upgrade with the new binary, not with an older one.
 

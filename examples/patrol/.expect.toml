@@ -1,0 +1,40 @@
+# The commands the docs quote. Each one runs from this directory and its stdout
+# must match `.expected/<expect>` exactly after the leading `./` is removed.
+# `capture` names the file www/generate.sh writes for the site; `color` adds
+# `--color always` and keeps the coloured bytes in the capture while comparing
+# the stripped text to the snapshot. The dot-prefix keeps linecop from scanning
+# this manifest and the snapshots.
+
+[[case]]
+args = ["--top", "5", "--baseline", "85", "."]
+exit = 1
+expect = "scan.txt"
+capture = "scan.ansi"
+color = true
+
+[[case]]
+args = ["--top", "5", "--baseline", "85", "--format", "json", "."]
+exit = 1
+expect = "scan.json"
+capture = "scan.json"
+
+[[case]]
+args = ["--baseline", "85", "."]
+exit = 1
+expect = "baseline.txt"
+capture = "baseline.ansi"
+color = true
+
+[[case]]
+args = ["--format", "paths", "."]
+exit = 1
+expect = "paths.txt"
+capture = "paths.ansi"
+color = true
+
+[[case]]
+args = ["explain", "src/checkout.rs"]
+exit = 0
+expect = "explain.txt"
+capture = "explain.ansi"
+color = true

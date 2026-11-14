@@ -8,7 +8,7 @@
   route: "action",
 )
 
-The composite action installs the linecop release for the runner, verifies its checksum, runs the scan with JSON output, and puts the result where a review can see it. Over rows become annotations with the error level; near rows become warnings; the step summary carries a table.
+The composite action installs the linecop release for the runner, verifies its checksum, runs the scan with JSON output, and puts the result where a review can see it. Over rows become error annotations, and near rows become warnings. The step summary carries a table.
 
 == A workflow
 
@@ -48,9 +48,9 @@ The action runs after a checkout. It puts the binary on `PATH` for the rest of t
   ..input-rows,
 )
 
-`paths` names one path, relative to the working directory. `args` is split on whitespace and passed through to linecop. Do not pass `-q`, `--quiet`, or `--format` in `args`; the action already selects JSON output and rejects any of those flags with exit code 2.
+`paths` names one path, relative to the working directory. The action splits `args` on whitespace and passes it through to linecop. Do not pass `-q`, `--quiet`, or `--format` in `args`. The action already selects JSON output and rejects any of those flags with exit code 2.
 
-`version` defaults to the ref the action was called with. Set it when the workflow pins `@main` or a commit SHA, because those refs do not name a release tag.
+`version` defaults to the ref that called the action. Set it when the workflow pins `@main` or a commit SHA, because those refs do not carry a release tag.
 
 == Outputs
 
@@ -90,7 +90,7 @@ The action maps the outcome to an exit code, so a job fails on a breach, an inst
   table.header([Code], [Meaning]),
   [`0`], [Every file is below the reporting line.],
   [`1`],
-  [At least one file is over, at the baseline when the workflow passes `--baseline`, or the release binary could not be installed.],
+  [At least one file is over, at the baseline when the workflow passes `--baseline`, or the action could not install the release binary.],
 
   [`2`],
   [linecop could not run: a bad config, a missing path, or an I/O error. The action also exits 2 when it refuses its own inputs.],
@@ -100,7 +100,7 @@ An install failure exits 1, the same code as a breach. A linecop operational fai
 
 == The step summary
 
-With the docs fixture, the action writes a summary in this shape:
+With the `examples/patrol` example, the action writes a summary in this shape:
 
 #{
   let over = scan.filter(file => file.at("status") == "over").len()
@@ -140,6 +140,6 @@ The real table also carries a scope name in the detail cell when a scope gauge b
 
 == Runner support
 
-The action installs on Linux and macOS runners, on x86_64 and aarch64. On Windows it stops with an error and points at Cargo; use WSL or install the binary with `cargo install linecop` in the job.
+The action installs on Linux and macOS runners, on x86_64 and aarch64. On Windows it stops with an error and points at `cargo`. Use WSL or install the binary with `cargo install linecop` in the job.
 
 The #link(href("usage"))[usage page] covers the flags that `args` can pass. The #link(href("configuration"))[configuration page] covers the file the scan reads.

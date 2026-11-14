@@ -4,6 +4,11 @@ use std::path::Path;
 
 use serde_json::Value;
 
+fn snapshot_name(line: &str) -> Option<&str> {
+    line.strip_prefix("expect = ")
+        .map(|value| value.trim().trim_matches('"'))
+}
+
 fn route_map() -> BTreeSet<(String, String)> {
     let root = Path::new(env!("CARGO_MANIFEST_DIR"));
     let text = fs::read_to_string(root.join("www/routes.json")).expect("read routes.json");
@@ -19,6 +24,45 @@ fn route_map() -> BTreeSet<(String, String)> {
             )
         })
         .collect()
+}
+
+#[test]
+fn every_example_manifest_has_its_snapshots() {
+    let root = Path::new(env!("CARGO_MANIFEST_DIR"));
+    let examples = root.join("examples");
+    let mut checked = 0;
+
+    for entry in fs::read_dir(&examples).expect("read examples directory") {
+        let entry = entry.expect("example entry");
+        let directory = entry.path();
+        if !directory.is_dir() {
+            continue;
+        }
+        let manifest = directory.join(".expect.toml");
+        if !manifest.is_file() {
+            continue;
+        }
+        checked += 1;
+        let text = fs::read_to_string(&manifest).expect("read example manifest");
+        assert!(
+            text.contains("[[case]]"),
+            "{} has no [[case]]",
+            manifest.display()
+        );
+        for name in text.lines().filter_map(snapshot_name) {
+            let snapshot = directory.join(".expected").join(name);
+            assert!(
+                snapshot.is_file(),
+                "{} is missing {}",
+                manifest.display(),
+                snapshot.display()
+            );
+            let size = fs::metadata(&snapshot).expect("stat snapshot").len();
+            assert!(size > 0, "{} is empty", snapshot.display());
+        }
+    }
+
+    assert!(checked >= 2, "expected at least two checked examples");
 }
 
 #[test]

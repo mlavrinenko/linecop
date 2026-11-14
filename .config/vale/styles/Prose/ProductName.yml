@@ -1,9 +1,8 @@
 extends: existence
 message: "Write the product's name as 'linecop', not '%s'."
-level: error
 nonword: true
 tokens:
   - 'Linecop'
+  - 'LineCop'
   - 'LINECOP'
   - 'lineCop'
-  - 'LineCop'

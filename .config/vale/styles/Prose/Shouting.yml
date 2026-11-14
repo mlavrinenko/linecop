@@ -1,72 +1,134 @@
 extends: existence
 message: "Don't shout: '%s'. Use emphasis sparingly, or drop the word."
-level: error
 nonword: true
 tokens:
   - '\b[A-Z][A-Z-]*[A-Z]\b'
 exceptions:
   - ABI
+  - ADR
   - AGENTS
   - AI
+  - ALL-CAPS
   - ANSI
   - API
+  - APPDATA
+  - AS-IS
   - ASCII
   - ATX
+  - AUTO-GENERATED
+  - BYDAY
   - CC
+  - CGO
   - CHANGELOG
   - CI
-  - CNAME
+  - CLASSIFICATION
+  - CLAUDE
   - CLI
+  - CNAME
   - CONTRIBUTING
   - CPU
+  - CQRS
+  - CRAP
+  - CRLF
   - CSS
   - CSV
   - CWD
+  - DB
+  - DOM
   - DOT
   - DRY
   - DSL
+  - ENOENT
+  - ENOTDIR
+  - ERR
   - ESC
+  - ETA
+  - ETXTBSY
+  - FILE
+  - FMT
+  - FNV
+  - FREQ
+  - FTL
+  - GB
+  - GIO
   - GPL
   - GUI
+  - HEAD
+  - HOME
   - HTML
   - HTTP
-  - ID
+  - ICE
   - ICU
+  - ID
+  - IEC
+  - ISBN
+  - ISC
   - ISO
   - JS
   - JSON
+  - JWT
   - KB
   - LF
+  - LFS
   - LICENSE
   - LLVM
-  - LTO
   - LSP
+  - LTO
   - MARKDOWN
   - MB
+  - MCP
   - MIT
+  - MM
+  - MODE
+  - MONTHLY
+  - NAME
+  - NAV
+  - NFC
   - MSRV
   - NUL
+  - OG
   - OS
+  - OSC
+  - PAGES
   - PATH
   - PDF
-  - PNG
+  - PENDING
+  - PKG
   - POSIX
   - PR
+  - PREFIX
+  - PROJECT
+  - PTY
   - README
+  - REPO
   - RFC
+  - RICE
+  - RRULE
+  - RUSTFLAGS
   - SEO
+  - SGR
   - SHA
+  - SITE
   - SKILL
   - SQL
   - SSG
+  - STDERR
+  - STDIN
+  - STDOUT
   - SVG
+  - SWHID
   - TAB
   - TLS
+  - TO-BE
   - TODO
+  - TOLA
   - TOML
+  - TSV
   - TTY
   - TUI
   - UI
+  - UNC
+  - UNCONVERTED
   - URI
   - URL
   - UTC
@@ -76,6 +138,9 @@ exceptions:
   - VCS
   - VM
   - WIP
+  - WORDS
+  - WSJF
   - WSL
+  - XDG
   - YAML
   - YYYY

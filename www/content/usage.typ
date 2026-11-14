@@ -1,8 +1,8 @@
 #import "../templates/layout.typ": page
 #import "../utils/routes.typ": href
 #import "../utils/site.typ": (
-  baseline-capture, explain-capture, help-capture, json-excerpt, paths-capture,
-  printout, scan-capture, version,
+  baseline-capture, clean-capture, explain-capture, help-capture, json-excerpt,
+  paths-capture, printout, scan-capture, version,
 )
 
 #show: page.with(
@@ -21,7 +21,7 @@ linecop [OPTIONS] [PATH] [COMMAND]
 
 `PATH` is the directory to scan. It defaults to the config's `root` when the config sets one, else the current directory. `--config` names a config file, or `-` reads one from stdin. `--no-config` skips discovery and starts from the built-in 500-line default.
 
-Discovery looks for `.linecop.yaml` or `.config/linecop.yaml`, starting at the scan path and walking up. It stops at the repository root by default; `--config-search root` walks to the filesystem root instead. `--no-config-warning` suppresses the warning printed when no config is found.
+Discovery looks for `.linecop.yaml` or `.config/linecop.yaml`, starting at the scan path and walking up. It stops at the repository root by default. `--config-search root` walks to the filesystem root instead. `--no-config-warning` suppresses the warning printed when no config exists.
 
 == Options
 
@@ -36,7 +36,7 @@ Discovery looks for `.linecop.yaml` or `.config/linecop.yaml`, starting at the s
   [`--no-config`], [], [Skip discovery and use the built-in 500-line default.],
   [`--limit`],
   [`[LANG=]LINES`],
-  [Append a line limit. A bare value caps every file; `Rust=300` caps one language.],
+  [Append a line limit. A bare value caps every file, and `Rust=300` caps one language.],
 
   [`--ignore`],
   [`PATTERN`],
@@ -58,7 +58,7 @@ Discovery looks for `.linecop.yaml` or `.config/linecop.yaml`, starting at the s
   [`auto`, `always`, `never`],
   [Color output. The default is `auto`.],
 
-  [`--no-config-warning`], [], [Suppress the warning when no config is found.],
+  [`--no-config-warning`], [], [Suppress the warning when no config exists.],
   [`--hidden`],
   [],
   [Scan dot-prefixed paths, overriding the config. VCS metadata stays excluded.],
@@ -75,7 +75,7 @@ Discovery looks for `.linecop.yaml` or `.config/linecop.yaml`, starting at the s
   [`-V, --version`], [], [Print the version.],
 )
 
-`--top` cannot be combined with `--format paths`; that pair exits with code 2. A bare `--limit` may appear once, and each language gets one limit.
+linecop rejects `--top` with `--format paths`, and that pair exits with code 2. A bare `--limit` may appear once, and each language gets one limit.
 
 == Exit codes
 
@@ -87,7 +87,7 @@ Discovery looks for `.linecop.yaml` or `.config/linecop.yaml`, starting at the s
   [At least one file is over its cap, or at the baseline when `--baseline` is below 100.],
 
   [`2`],
-  [The run could not happen: a bad config, a missing path, an unsupported value, or an I/O failure.],
+  [The run could not happen. A bad config, a missing path, an unsupported value, or an I/O failure.],
 )
 
 == Formats
@@ -96,7 +96,11 @@ The text format prints one row per reported file. `---` marks a file over its ca
 
 #printout("linecop --baseline 85", baseline-capture)
 
-`--format json` prints an array of files. Each entry carries `path`, `language`, `status`, and a `scopes` array. A line cap adds `lines`, `limit`, and `baseline-limit`; a byte cap adds `bytes`, `max_bytes`, and `baseline-max-bytes`; a cap message adds `message`. The array holds the files that breach the reporting line, or the files selected by `--top`.
+A clean tree prints the success line and exits 0. This capture comes from `examples/clean`:
+
+#printout("linecop", clean-capture)
+
+`--format json` prints an array of files. Each entry carries `path`, `language`, `status`, and a `scopes` array. A line cap adds `lines`, `limit`, and `baseline-limit`. A byte cap adds `bytes`, `max_bytes`, and `baseline-max-bytes`. A cap message adds `message`. The array holds the files that breach the reporting line, or the files selected by `--top`.
 
 #let json-block = raw(json-excerpt, block: true, lang: "json")
 #json-block

@@ -8,9 +8,9 @@
   route: "install",
 )
 
-linecop is a Rust binary. Install it with Cargo, run it from a Nix flake, download a release binary, or let the GitHub Action put it on a runner.
+linecop is a Rust binary. Install it with cargo, run it from a Nix flake, download a release binary, or let the GitHub Action put it on a runner.
 
-== From Cargo
+== From cargo
 
 ```sh
 cargo install linecop
@@ -41,7 +41,7 @@ nix run github:mlavrinenko/linecop -- . --top 10
 
 == Release binaries
 
-Each release publishes one bare binary and a checksum for every target. Download the pair from the [releases page](https://github.com/mlavrinenko/linecop/releases), verify the checksum, and put `linecop` on `PATH`.
+Each release publishes one bare binary and a checksum for every target. Download the pair from the #link("https://github.com/mlavrinenko/linecop/releases")[releases page], verify the checksum, and put `linecop` on `PATH`.
 
 #let release-rows = (
   release-targets
@@ -59,7 +59,7 @@ Each release publishes one bare binary and a checksum for every target. Download
   ..release-rows,
 )
 
-Linux and macOS are supported on x86_64 and aarch64. The GitHub Action installs the binary for the runner and verifies the checksum before it runs.
+linecop supports Linux and macOS on x86_64 and aarch64. The GitHub Action installs the binary for the runner and verifies the checksum before it runs.
 
 == In a workflow
 

@@ -11,19 +11,31 @@ list:
     @just --list docs
 
 # Capture live linecop output and derive the doc facts
+#
+# The checked examples run here too, so a capture cannot drift from its
+# committed snapshot.
 gen:
     bash www/generate.sh
+
+# Run the checked examples and diff their committed snapshots
+examples:
+    cargo build -q
+    python3 www/check-examples.py --binary target/debug/linecop
+
+# Rewrite the example snapshots after an intentional behaviour change
+examples-update:
+    cargo build -q
+    python3 www/check-examples.py --binary target/debug/linecop --update
 
 # Render the docs/src sources to their declared Markdown outputs
 md: gen
     bash docs/generate-md.sh
 
 # Build the docs site into www/public/linecop
-#
-# `--clean`: tola does not track a `json()` or `read()` of a generated file as
-# a page dependency, so an incremental build keeps the HTML of a page whose
-# facts changed.
 build: gen
+    # `--clean`: tola does not track a `json()` or `read()` of a generated
+    # file as a page dependency, so an incremental build keeps the HTML of a
+    # page whose facts changed.
     cd www && tola build --clean
     python3 www/site-check.py --fix
 

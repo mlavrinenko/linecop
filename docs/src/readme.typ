@@ -45,7 +45,7 @@ Prebuilt binaries for #targets.slice(0, -1).join(", ") and #targets.last()
 are on the #link(repo + "/releases")[releases page]. The
 #www-link("install")[installation page] covers each path.
 
-= GitHub Actions
+= GitHub actions
 
 #raw(
   "- uses: "
@@ -107,47 +107,47 @@ status through: #code("1") when a file is at or above the baseline,
   columns: (auto, 1fr),
   [Option], [Description],
   [#code("-c, --config <FILE>")],
-  [Config file path, or #code("-") for stdin (default: auto-detected)],
+  [Config file path, or #code("-") for stdin (default: auto-detected).],
 
   [#code("--config-search <repo\\|root>")],
-  [Where to stop looking for a config. #code("repo") (default) stops at the repository root; #code("root") walks to the filesystem root],
+  [Where to stop looking for a config. #code("repo") (default) stops at the repository root. #code("root") walks to the filesystem root.],
 
   [#code("--no-config")],
-  [Skip discovery and use the built-in 500-line default, without the warning],
+  [Skip discovery and use the built-in 500-line default, without the warning.],
 
   [#code("--limit <[LANG=]LINES>")],
-  [Append a rule. Bare caps every file, #code("LANG=") caps one language; repeatable],
+  [Append a rule. A bare value caps all files. #code("LANG=") caps one language.],
 
   [#code("--ignore <PATTERN>")],
-  [Append a #code(".gitignore") ignore rule from the config's root; repeatable],
+  [Append a #code(".gitignore") rule from the config's root. Repeatable.],
 
   [#code("--count <total\\|code\\|code-comments>")],
-  [Count mode, overriding #code("count")],
+  [Count mode, overriding #code("count").],
 
-  [#code("-q, --quiet")], [Suppress output (exit code only)],
+  [#code("-q, --quiet")], [Suppress output (exit code only).],
   [#code("--format <text\\|json\\|paths>")],
-  [Output format (default: #code("text"))],
+  [Output format (default: #code("text")).],
 
   [#code("--baseline <PERCENT>")],
-  [Report files at or above this percentage of their limit, 1 to 100 (default: #code("100"))],
+  [Report files at or above this percentage of their limit, 1 to 100 (default: #code("100")).],
 
   [#code("--top <N>")],
-  [Show the N files with the least headroom, worst first. #code("--baseline") still decides the exit code],
+  [Show the N files with the least headroom, worst first. #code("--baseline") still decides the exit code.],
 
   [#code("--hidden")],
-  [Scan dot-prefixed files and directories, overriding #code("hidden")],
+  [Scan dot-prefixed files and directories, overriding #code("hidden").],
 
-  [#code("--color <auto\\|always\\|never>")], [Control color output],
+  [#code("--color <auto\\|always\\|never>")], [Control color output.],
   [#code("--no-config-warning")],
-  [Suppress the warning when no config file is found],
+  [Suppress the warning when no config file exists.],
 )
 
 #code("init") writes #code("version: 1") and #code("default: 500"),
 #code("schema") prints the JSON Schema, and #code("explain") prints the count
 mode, each matching rule and its group selector, then the final caps. Ignored
-and capless files say so; a bad path exits #code("2").
+and capless files say so. A bad path exits #code("2").
 
-#code("--limit") and #code("--ignore") append rules after the config's; a bare
+#code("--limit") and #code("--ignore") append rules after the config's. A bare
 #code("--limit") lands before named ones, a config #code("ignore") still stops
 the file, and bad values exit #code("2").
 
@@ -163,7 +163,7 @@ the file, and bad values exit #code("2").
   [At least one file is at or above the baseline. With the default #code("100"), at least one file is over its cap],
 
   [#code("2")],
-  [Operational error; the check never ran. Malformed or unreadable config, unknown language, invalid pattern, missing scan path, I/O failure or bad CLI arguments],
+  [Operational error. The check never ran. Malformed or unreadable config, unknown language, invalid pattern, missing scan path, I/O failure or bad CLI arguments],
 )
 
 == Examples
@@ -174,9 +174,9 @@ the file, and bad values exit #code("2").
   block: true,
 )
 
-#code("--top") ranks capped files by worst gauge, overage and path;
-#code("---") marks over, #code("~~~") near, #code("--baseline") sets the exit
-code, #code("--format paths") is rejected, and JSON adds a #code("status").
+#code("--top") ranks capped files by worst gauge, overage and path.
+#code("---") marks over, #code("~~~") near, and #code("--baseline") sets the exit
+code. #code("--format paths") rejects the pair, and JSON adds a #code("status").
 
 = Library
 
@@ -185,7 +185,7 @@ renders one file's caps, and #code("check_content") checks a buffer and returns
 #code("Result<CheckReport>"). The stable API is those,
 #code("config"), #code("CheckReport"), #code("FileReport"), #code("Gauge"),
 #code("ScopeGauge"), #code("Format") and #code("report::print"). Run
-#code("cargo doc --open") for the rest; the #www-link("library")[library page]
+#code("cargo doc --open") for the rest. The #www-link("library")[library page]
 covers usage.
 
 #raw(
@@ -207,18 +207,18 @@ linecop reads the nearest #code(".linecop.yaml") or
   block: true,
 )
 
-#code("version: 1") is required and unknown keys are rejected. A cap is a line
+linecop requires #code("version: 1") and rejects unknown keys. A cap is a line
 count or #code("{ lines, bytes, message }"), and #code("false") disables a
-measure. Rules run in order; each match overlays its restriction on the
+measure. Rules run in order. Each match overlays its restriction on the
 #code("default"), and #code("ignore") stops the file. A group holds
-#code("path") and #code("language") selectors; both keys in one selector
+#code("path") and #code("language") selectors. Both keys in one selector
 have to match, and entries are alternatives. The #www-link("configuration")[configuration page] covers
-scopes, #code("root"), #code("hidden") and every key; the
+scopes, #code("root"), #code("hidden") and every key. The
 #www-link("schema")[schema page] has the JSON Schema.
 
 = Agent skill
 
-#link("skills/linecop/SKILL.md")[#code("skills/linecop")] teaches an agent to
+#link("skills/linecop/SKILL.md")[#code("skills/linecop")] tells an agent to
 check headroom with #code("--baseline") before growing a file. The
 #www-link("skill")[skill page] covers installation.
 

@@ -1,0 +1,10 @@
+# Spellings the project never uses. Vale.Avoid reports each one as an error.
+Linecop
+LineCop
+LINECOP
+lineCop
+Github
+Javascript
+Typescript
+E-mail
+e-mail

@@ -29,11 +29,17 @@ groups:
     - path: "docs/**"
   stylesheet:
     - path: "www/assets/styles/*.css"
+  examples:
+    - path: "examples/**"
 
 rules:
   - where: review
     apply: ignore
   - where: generated
+    apply: ignore
+  # The examples are deliberately over their caps: each one is a checked
+  # fixture whose output the docs quote. www/check-examples.py owns their size.
+  - where: examples
     apply: ignore
   - where: doc_source
     apply: doc_source

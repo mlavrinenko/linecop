@@ -8,7 +8,7 @@
   route: "configuration",
 )
 
-A `.linecop.yaml` file describes one tree: what every file starts with, which cap sets a rule can apply, and which files are ignored. The format is version 1, and unknown keys are errors.
+A `.linecop.yaml` file describes one tree: the cap every file starts with, the cap sets a rule can apply, and the files to ignore. The format is version 1, and unknown keys are errors.
 
 == A complete file
 
@@ -67,11 +67,11 @@ root: .
 hidden: false
 ```
 
-== version
+== Version
 
-`version` must be `1`. A different version is an error, and the old v0 keys (`limits`, `overrides`, `count_mode`, `include_hidden`) are rejected. There is no migration command; the v1 shape is the only shape this binary reads.
+`version` must be `1`. A different version is an error, and linecop rejects the old v0 keys (`limits`, `overrides`, `count_mode`, `include_hidden`). There is no migration command. The v1 shape is the only shape this binary reads.
 
-== count
+== Count
 
 `count` decides what the file gauge measures:
 
@@ -81,23 +81,23 @@ hidden: false
 
 The count mode applies to the file gauge. Scope gauges measure their own selections.
 
-== default
+== Default
 
 `default` is the cap set every file starts from:
 
 - An omitted `default` keeps `{file: 500}`.
 - `false` starts from an empty set, so a file with no rule has no caps.
-- A map replaces the default set. Each key names a measure; each value is a cap.
+- A map replaces the default set. Each key selects a measure, and each value is a cap.
 - A cap is a line count or a map with `lines`, `bytes`, and an optional `message`.
 - `false` for one measure disables that measure.
 
 `file` measures the whole file. `comment-block` and `comment-lines` are the built-in scope measures. A custom scope name is available after `scopes` defines it.
 
-== restrictions
+== Restrictions
 
-`restrictions` names partial cap sets that a rule may apply. A restriction is never `false`; it is a map of measures, and each measure is a cap or `false`.
+`restrictions` names partial cap sets that a rule may apply. A restriction is never `false`. It is a map of measures, and each measure is a cap or `false`.
 
-A rule overlays its restriction field by field. A changed cap takes its own `message`; a cap without one falls back to `scopes.<measure>.message`, then to the built-in sentence. For the file cap, `scopes.file.message` is that fallback.
+A rule overlays its restriction field by field. A changed cap takes its own `message`. A cap without one falls back to `scopes.<measure>.message`, then to the built-in sentence. For the file cap, `scopes.file.message` is that fallback.
 
 ```yaml
 restrictions:
@@ -108,7 +108,7 @@ restrictions:
     comment-block: 4
 ```
 
-== groups
+== Groups
 
 `groups` names lists of selectors. A selector has `path`, `language`, or both:
 
@@ -118,7 +118,7 @@ restrictions:
 
 The group name is what a `where` expression uses. A rule does not need a group when it tests a language directly.
 
-== rules
+== Rules
 
 `rules` is an ordered list of `{ where, apply }` entries:
 
@@ -138,7 +138,7 @@ rules:
     apply: [source, docs]
 ```
 
-== scopes
+== Scopes
 
 `scopes` tunes the built-in measures or defines a custom one:
 
@@ -164,7 +164,7 @@ scopes:
 
 A comment cap on a language outside the comment-cap table, such as JSON or Markdown, exits with code 2. A byte cap on `comment-lines` is an error, because that measure counts lines only.
 
-== root and hidden
+== Root and hidden
 
 `root` is the directory the config describes, relative to the config file. Group paths match from that root, and a run with no path argument scans it. `root: .` is the config file's directory.
 

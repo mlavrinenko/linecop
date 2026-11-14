@@ -8,7 +8,7 @@
   route: "skill",
 )
 
-#link("https://github.com/mlavrinenko/linecop/blob/main/skills/linecop/SKILL.md")[`skills/linecop/SKILL.md`] is an agent skill: a short instruction file that teaches a coding agent to check a file's headroom before writing into it. It is plain Markdown with YAML frontmatter, so an agent that reads skills can load it without a runtime.
+#link("https://github.com/mlavrinenko/linecop/blob/main/skills/linecop/SKILL.md")[`skills/linecop/SKILL.md`] is an agent skill: a short instruction file that shows a coding agent how to check a file's headroom before writing into it. It is plain Markdown with YAML frontmatter, so an agent that reads skills can load it without a runtime.
 
 == When it triggers
 
@@ -20,7 +20,7 @@ Load the skill in any repository with `.linecop.yaml` or `.config/linecop.yaml`,
 - "what is near the limit"
 - "how much room is left"
 
-The gate fails a file over its limit. The skill moves that information before the edit, so the change is spent on the work, not on squeezing a file back under the line.
+The gate fails a file over its limit. The skill moves that information before the edit, so you spend the change on the work, not on squeezing a file back under the line.
 
 == What it covers
 
@@ -34,18 +34,18 @@ The skill also says not to parse the text output. A script uses `--format json` 
 
 == How to load it
 
-Copy or symlink the `skills/linecop` directory into the skills directory your agent reads. For one project, that is usually `.agents/skills/linecop`; for every project, `~/.agents/skills/linecop`. The directory must contain `SKILL.md`.
+Copy or symlink the `skills/linecop` directory into the skills directory your agent reads. For one project, that is `.agents/skills/linecop`. For every project, that is `~/.agents/skills/linecop`. The directory must contain `SKILL.md`.
 
 ```sh
 mkdir -p .agents/skills
 ln -s ../../skills/linecop .agents/skills/linecop
 ```
 
-Check that the link resolves to the `SKILL.md` in this repository. A copy works too; update it when the skill changes.
+Check that the link resolves to the `SKILL.md` in this repository. A copy works too. Update it when the skill changes.
 
 == A short example
 
-An agent is asked to add pagination to a file that is already large. It loads the skill, checks the file, and sees that the file is near its cap before it writes:
+A user asks an agent to add pagination to a file that is already large. The agent loads the skill, checks the file, and sees that the file is near its cap before it writes:
 
 #let near = scan.filter(file => file.at("status") == "near").first()
 #raw(

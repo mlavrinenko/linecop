@@ -20,6 +20,6 @@ The first config v1 release:
 - A composite GitHub Action with annotations, a step summary, and a `violations` output.
 - `check_content`, a library entry point for an in-memory buffer.
 
-This release is a breaking minor: config v1 replaces the old shape with no migration command, `comment` and `counter` are internal, and the MSRV is 1.90. The changelog names every break.
+This release is a breaking minor: config v1 replaces the old shape with no migration command, `comment` and `counter` are internal, and the MSRV is 1.90. The changelog lists every break.
 
 The #link("https://github.com/mlavrinenko/linecop/blob/main/CHANGELOG.md")[full changelog] has the patch releases and the complete bullet list.

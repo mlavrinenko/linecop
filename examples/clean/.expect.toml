@@ -1,0 +1,8 @@
+# The passing case, captured for the docs. The run has no arguments: the
+# config in this directory is the whole policy.
+[[case]]
+args = []
+exit = 0
+expect = "scan.txt"
+capture = "clean.ansi"
+color = true

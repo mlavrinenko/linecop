@@ -1,0 +1,4 @@
+# The passing case: every file is under the built-in 40-line cap, so the run
+# exits 0 and prints the success line.
+version: 1
+default: 40

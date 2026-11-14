@@ -1,0 +1,6 @@
+--- docs/guide.md: 20 lines (limit: 12, +8 over)
+--- src/checkout.rs: 30 lines (limit: 20, +10 over; split the module)
+~~~ src/render.rs: 18 lines (limit: 20, 90% of limit; split the module)
+
+3 file(s) reported. Consider refactoring.
++18 lines over limit.

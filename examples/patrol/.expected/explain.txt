@@ -1,0 +1,6 @@
+src/checkout.rs  Rust
+  count: total
+  default: file.lines = 40
+  rule 3: where languages.Rust -> source
+    source: comment-block.lines = 4, comment-lines.lines = 12, file.lines = 20
+  effective: comment-block.lines = 4, comment-lines.lines = 12, file.lines = 20

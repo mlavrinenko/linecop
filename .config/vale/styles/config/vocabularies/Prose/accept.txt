@@ -1,0 +1,43 @@
+# Product, tool and format names. Vale.Terms enforces this exact case, and
+# every Prose rule treats these entries as exceptions. A name that also has a
+# lowercase form (a package, a binary or a command) lists both forms, so a
+# mixed-case spelling still fails; Prose.ProductName enforces the product's
+# rendered constant in the docs.
+linecop
+linecop's
+tokei
+anstyle
+anstream
+ast-grep
+clap
+serde
+schemars
+evalexpr
+typlite
+tola
+worktrunk
+ejectest
+nixpkgs
+rustc
+cargo
+clippy
+Justfile|justfile
+GitHub
+NixOS
+Nix|nix
+Typst|typst
+TOML|toml
+YAML|yaml
+JSON|json
+CSV
+TSV
+MSRV
+CI
+CLI
+API
+MIT
+ANSI
+SGR
+POSIX
+Linux
+macOS

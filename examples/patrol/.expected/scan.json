@@ -1,0 +1,68 @@
+[
+  {
+    "path": "docs/guide.md",
+    "language": "Markdown",
+    "lines": 20,
+    "limit": 12,
+    "baseline-limit": 10,
+    "status": "over",
+    "scopes": []
+  },
+  {
+    "path": "src/checkout.rs",
+    "language": "Rust",
+    "message": "split the module",
+    "lines": 30,
+    "limit": 20,
+    "baseline-limit": 17,
+    "status": "over",
+    "scopes": [
+      {
+        "scope": "comment-lines",
+        "count": 0,
+        "limit": 12,
+        "baseline-limit": 10,
+        "status": "ok",
+        "message": "too many comment lines"
+      }
+    ]
+  },
+  {
+    "path": "src/render.rs",
+    "language": "Rust",
+    "message": "split the module",
+    "lines": 18,
+    "limit": 20,
+    "baseline-limit": 17,
+    "status": "near",
+    "scopes": [
+      {
+        "scope": "comment-lines",
+        "count": 0,
+        "limit": 12,
+        "baseline-limit": 10,
+        "status": "ok",
+        "message": "too many comment lines"
+      }
+    ]
+  },
+  {
+    "path": "src/parse.rs",
+    "language": "Rust",
+    "message": "split the module",
+    "lines": 12,
+    "limit": 20,
+    "baseline-limit": 17,
+    "status": "ok",
+    "scopes": [
+      {
+        "scope": "comment-lines",
+        "count": 0,
+        "limit": 12,
+        "baseline-limit": 10,
+        "status": "ok",
+        "message": "too many comment lines"
+      }
+    ]
+  }
+]

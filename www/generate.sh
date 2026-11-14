@@ -2,12 +2,14 @@
 # www/generate.sh — capture live linecop output and derive the doc facts the
 # site reads from www/generated/.
 #
-# Every capture is deterministic: a fixed clock, a fixed terminal width, no
-# colour, and a fixture under www/fixtures/, so the same commit produces the
-# same files. The recipes rebuild the directory on every run, so no capture
-# can drift from the binary.
+# Every capture is deterministic: a fixed clock and terminal width, a fixed
+# colour choice, and a checked example under examples/, so the same commit
+# produces the same files. The recipes rebuild the directory on every run, so
+# no capture can drift from the binary.
 #
 # `just docs::gen` runs this, and every other docs recipe depends on that.
+# www/check-examples.py asserts each capture against examples/<name>/.expected/
+# before it is emitted, so a behaviour change fails the gate by name.
 #
 # Docs SSG gotcha (tola): a build-time file read with `read()` or `json()` is
 # not tracked as a page dependency, so the site recipes pass `--clean`. Keep a
@@ -15,8 +17,9 @@
 # asset: `tola validate` flags a missing asset path in an `image()` literal.
 set -eo pipefail
 
-# A reader's defaults, not this machine's: no colour and a fixed width make the
-# transcript byte-identical, and the fixed clock keeps any date out of it.
+# A reader's defaults, not this machine's: the runner pins no-colour and a fixed
+# width for the plain captures, and keeps the coloured bytes for the site. The
+# fixed clock keeps any date out of a transcript.
 export NO_COLOR=1
 export COLUMNS=100
 export TZ=UTC
@@ -25,7 +28,6 @@ export SOURCE_DATE_EPOCH=1704067200
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 REPO="$(cd "$SCRIPT_DIR/.." && pwd)"
 OUT="$SCRIPT_DIR/generated"
-FIX="$SCRIPT_DIR/fixtures/patrol"
 BIN="$REPO/target/debug/linecop"
 
 cd "$REPO"
@@ -49,33 +51,20 @@ trap 'rm -rf "$tmp"' EXIT
 (cd "$tmp" && "$BIN" init >/dev/null)
 cp "$tmp/.linecop.yaml" "$OUT/init.yaml"
 
-# The fixture runs from its own directory so every path in a capture is
-# project-relative. Exit 1 means "files over the limit", the point of the
-# captures; anything above that is a real failure.
-status=0
-(cd "$FIX" && "$BIN" --top 5 --baseline 85 . >"$OUT/scan.txt") || status=$?
-[ "$status" -le 1 ] || exit "$status"
+# The examples own the commands, the expected output and the exit codes. The
+# runner writes both the coloured capture the landing reads and the plain
+# sibling the manual reads. It fails before the site is built when a snapshot
+# no longer matches.
+python3 "$SCRIPT_DIR/check-examples.py" --binary "$BIN" --emit "$OUT"
 
-status=0
-(cd "$FIX" && "$BIN" --top 5 --baseline 85 --format json . >"$OUT/scan.json") || status=$?
-[ "$status" -le 1 ] || exit "$status"
-jq 'map(.path |= ltrimstr("./"))' "$OUT/scan.json" >"$OUT/scan.json.tmp"
-mv "$OUT/scan.json.tmp" "$OUT/scan.json"
+# The landing quotes the exact config that produced the scan. Copying it here
+# keeps the site reading one generated directory.
+cp "$REPO/examples/patrol/.linecop.yaml" "$OUT/patrol.yaml"
+
+# The first JSON row is enough for the manual's field example, and the schema
+# excerpt states the version, count and root shape without copying every
+# definition into Typst.
 jq .[0] "$OUT/scan.json" >"$OUT/json-excerpt.json"
-
-status=0
-(cd "$FIX" && "$BIN" --baseline 85 . >"$OUT/baseline.txt") || status=$?
-[ "$status" -le 1 ] || exit "$status"
-
-status=0
-(cd "$FIX" && "$BIN" --format paths . >"$OUT/paths.txt") || status=$?
-[ "$status" -le 1 ] || exit "$status"
-
-(cd "$FIX" && "$BIN" explain src/checkout.rs >"$OUT/explain.txt")
-
-# A stated excerpt of the generated schema is a capture too: the page links to
-# the real file and shows the version, count and root shape without copying
-# every definition into Typst.
 jq '{
   "$schema": .["$schema"],
   title: .title,
@@ -89,11 +78,7 @@ jq '{
   "$defs": { Count: .["$defs"].Count }
 }' "$OUT/schema.json" >"$OUT/schema-excerpt.json"
 
-# A capture shows what any reader's linecop prints, never a path on this
-# machine: cut the leading ./ the scan adds.
-sed -i 's|^\./||; s| \./| |g' "$OUT/scan.txt" "$OUT/baseline.txt" "$OUT/paths.txt" "$OUT/explain.txt"
-
-# And refuse a capture that still names this machine, naming the file and line.
+# Refuse a capture that names this machine, naming the file and line.
 needles=()
 for dir in "$HOME" "$REPO"; do
   case "$dir" in "" | /) ;; *) needles+=(-e "$dir") ;; esac

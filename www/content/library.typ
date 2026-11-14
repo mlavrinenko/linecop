@@ -8,7 +8,7 @@
   route: "library",
 )
 
-linecop ships as a library and a binary. The library runs the same pipeline as the command: discover and load a config, count files, resolve each file's caps, and report the gauges that breach.
+linecop provides a library and a binary. The library runs the same pipeline as the command: discover and load a config, count files, resolve each file's caps, and report the gauges that breach.
 
 #{
   let manifest = "[dependencies]\nlinecop = \"" + version + "\""
@@ -89,7 +89,7 @@ fn check(source: &str) -> Result<()> {
 }
 ```
 
-`language` overrides the extension or shebang when the path names neither. A baseline of 100 reports only files over a cap; a lower value reports files at or above that percentage.
+`language` overrides the extension or shebang when the path names neither. A baseline of 100 reports only files over a cap. A lower value reports files at or above that percentage.
 
 == Explain a file
 

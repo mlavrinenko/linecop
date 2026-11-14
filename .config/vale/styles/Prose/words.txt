@@ -1,0 +1,26 @@
+# Technical words the built-in American dictionary does not hold. One word per
+# line, case-insensitive. A name with a required case belongs in the Prose
+# vocabulary instead.
+anstyle
+anstream
+ast-grep
+backticked
+capless
+clap
+codebase
+config
+configs
+eval
+evalexpr
+just's
+linecop
+linecop's
+msrv
+rustflags
+schemars
+serde
+tokei
+tola
+typlite
+worktree
+worktrees
