@@ -1,0 +1,4 @@
+# A small fixture for the docs captures. www/generate.sh scans it and
+# explains big.rs; the site quotes both.
+version: 1
+default: 20
