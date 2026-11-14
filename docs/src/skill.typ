@@ -111,11 +111,10 @@ restriction with a higher `file` cap.
 
 = Scripts and gates
 
-- `-q`: exit code only. `0` clean, `1` violations, `2` the check never ran
-  (bad config, unknown language, bad glob): a broken gate, not a big file.
-- `--format paths`: one path per line. `linecop --format paths | ejectest
-  apply --files-from - src/` moves oversized inline Rust tests out. It rejects
-  `--top`.
+- `-q`: exit code only. `0` when no file is at or above the baseline, `1`
+  when at least one is, `2` when the check never ran (bad config, unknown
+  language, bad glob): a broken gate, not a big file.
+- `--format paths`: one path per line. `linecop --format paths | ejectest apply --files-from - src/` moves oversized inline Rust tests out with #link("https://github.com/mlavrinenko/ejectest")[ejectest]. It rejects `--top`.
 - `--format json`: `path`, `language` and `status` (`over`, `near` or `ok`) per
   file, plus `lines`, `limit`, `baseline-limit` when a file line cap applies,
   and `bytes`, `max_bytes`, `baseline-max-bytes` when a byte cap applies. A
@@ -135,14 +134,16 @@ over rows as errors and near rows as warnings:
   with: { paths: src/, args: --top 10 }
 ```
 
-`violations` counts files over, `args` passes flags through, `version` pins the
+The `paths` input is one path to scan, `violations` counts files over, `args`
+passes flags through (never `--format`, `-q` or `--quiet`), `version` pins the
 binary under `@main` or a SHA ref, and `working-directory` sets where it runs.
 
 = Check a buffer
 
 For a buffer that is not on disk, call
 `linecop::check_content(path, source, &config, language, baseline)`. It returns
-the same report as `run` and never reads the path, so an editor can check
+a `CheckReport` with the same gauges that `run` checks and prints, and never
+reads the path, so an editor can check
 unsaved text; `language` overrides the extension or shebang when the path
 names none.
 

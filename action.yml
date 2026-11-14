@@ -3,11 +3,11 @@ description: Check files against linecop limits and annotate over and near rows.
 
 inputs:
   paths:
-    description: Path to scan, relative to the working directory.
+    description: Path to scan, relative to the working directory. Pass one path; spaces are preserved.
     required: false
     default: "."
   args:
-    description: Extra linecop arguments, whitespace-separated. Do not pass --format or --quiet.
+    description: Extra linecop arguments, whitespace-separated. Do not pass --format, -q or --quiet.
     required: false
     default: ""
   version:
@@ -46,20 +46,16 @@ runs:
         set -euo pipefail
 
         if printf '%s' "${LINECOP_ARGS:-}" | grep -Eq '(^|[[:space:]])(-q|--quiet|--format)([[:space:]=]|$)'; then
-          echo "::error title=linecop::the action already passes --format json; drop --quiet and --format from args" >&2
+          echo "::error title=linecop::the action already passes --format json; drop -q/--quiet and --format from args" >&2
           exit 2
         fi
 
-        paths=(".")
-        if [ -n "${LINECOP_PATHS:-}" ]; then
-          read -r -a paths <<< "$LINECOP_PATHS"
-        fi
         args=()
         if [ -n "${LINECOP_ARGS:-}" ]; then
           read -r -a args <<< "$LINECOP_ARGS"
         fi
 
-        cmd=(linecop "${paths[@]}")
+        cmd=(linecop "${LINECOP_PATHS:-.}")
         if [ "${#args[@]}" -gt 0 ]; then
           cmd+=("${args[@]}")
         fi

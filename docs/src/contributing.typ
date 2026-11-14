@@ -98,7 +98,7 @@ All clippy lints are set to `deny` level, so the project does not compile
 with violations.
 
 Key restrictions:
-- No `unwrap()`: use `?` or `anyhow`/`thiserror` error handling
+- No `unwrap()` or `expect()` on a fallible path: use `?` or `anyhow`/`thiserror` error handling
 - No `todo!()`, `unimplemented!()`, `unreachable!()`: handle all cases
 - No `unsafe` code
 - No wildcard imports (`use foo::*`)
@@ -110,7 +110,10 @@ Key restrictions:
 
 - Use `anyhow::Result` for application-level code (binaries, CLI)
 - Use `thiserror::Error` for library error types that callers will match on
-- Propagate errors with `?`; never `unwrap()` or `expect()`
+- Propagate errors with `?`; do not `unwrap()` or `expect()` a fallible path.
+  A schema builder in `src/config/cap.rs`, `restriction.rs`, `rule.rs` or
+  `scope.rs` may `expect()` an infallible conversion, with the reason in the
+  message
 
 = Project Structure
 

@@ -26,8 +26,8 @@ The composite action installs and verifies the release binary, runs `--format js
 
 | Input | Description |
 | --- | --- |
-| `paths` | Path to scan, relative to the working directory. Default: `.`. |
-| `args` | Extra linecop arguments, whitespace-separated. Do not pass --format or --quiet. |
+| `paths` | Path to scan, relative to the working directory. Pass one path; spaces are preserved. Default: `.`. |
+| `args` | Extra linecop arguments, whitespace-separated. Do not pass --format, -q or --quiet. |
 | `version` | Release tag to install, e.g. v0.9.0. Defaults to the action ref; set it for @main and SHA pins. |
 | `working-directory` | Directory to run linecop from, relative to the workspace. Default: `.`. |
 
@@ -35,7 +35,7 @@ The composite action installs and verifies the release binary, runs `--format js
 | --- | --- |
 | `violations` | Number of files over their limits. |
 
-It exits `1` on a violation, `2` on failure, and fails on Windows with a WSL hint.
+The install step exits `1` for an unsupported platform or architecture, a missing or invalid release tag, or a failed download or checksum. The check step exits `2` when linecop cannot run, and otherwise passes linecop’s status through: `1` when a file is at or above the baseline, `0` when none is. Windows runners fail with a WSL hint.
 
 ## Usage
 
@@ -70,8 +70,8 @@ linecop explain <FILE> [OPTIONS]
 
 | Code | Meaning |
 | --- | --- |
-| `0` | No file exceeds its limit |
-| `1` | Violations found; the codebase needs attention |
+| `0` | No file is at or above the baseline. With the default `100`, no file is over its cap |
+| `1` | At least one file is at or above the baseline. With the default `100`, at least one file is over its cap |
 | `2` | Operational error; the check never ran. Malformed or unreadable config, unknown language, invalid pattern, missing scan path, I/O failure or bad CLI arguments |
 
 ### Examples
@@ -85,7 +85,7 @@ linecop --baseline 90 --top 10        # the ten closest files, worst first
 
 ## Library
 
-`run` checks a path, `explain` renders one file’s caps, and `check_content` checks a buffer. The stable API is those, `config`, `CheckReport`, `FileReport`, `Gauge`, `ScopeGauge`, `Format` and `report::print`. Run `cargo doc --open` for the rest; the [library page](https://mlavrinenko.github.io/linecop/library/) covers usage.
+`run` checks a path and returns `Result<bool>`, `explain` renders one file’s caps, and `check_content` checks a buffer and returns `Result<CheckReport>`. The stable API is those, `config`, `CheckReport`, `FileReport`, `Gauge`, `ScopeGauge`, `Format` and `report::print`. Run `cargo doc --open` for the rest; the [library page](https://mlavrinenko.github.io/linecop/library/) covers usage.
 
 ```rust
 let report = linecop::check_content(path, source, &config, None, 100)?;

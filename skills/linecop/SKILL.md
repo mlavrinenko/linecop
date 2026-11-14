@@ -64,9 +64,8 @@ Generated files get `ignore`; hand-written ones that are honestly big get a rest
 
 ## Scripts and gates
 
-- `-q`: exit code only. `0` clean, `1` violations, `2` the check never ran (bad config, unknown language, bad glob): a broken gate, not a big file.
-- `--format paths`: one path per line. `linecop --format paths | ejectest
-    apply --files-from - src/` moves oversized inline Rust tests out. It rejects `--top`.
+- `-q`: exit code only. `0` when no file is at or above the baseline, `1` when at least one is, `2` when the check never ran (bad config, unknown language, bad glob): a broken gate, not a big file.
+- `--format paths`: one path per line. `linecop --format paths | ejectest apply --files-from - src/` moves oversized inline Rust tests out with [ejectest](https://github.com/mlavrinenko/ejectest). It rejects `--top`.
 - `--format json`: `path`, `language` and `status` (`over`, `near` or `ok`) per file, plus `lines`, `limit`, `baseline-limit` when a file line cap applies, and `bytes`, `max_bytes`, `baseline-max-bytes` when a byte cap applies. A scope-only breach has none of those file fields. `scopes` lists each scope with `scope`, `start`/`end` (1-based, inclusive; blocks only), `count`, `limit`, `baseline-limit`, `bytes`, `max_bytes`, `baseline-max-bytes`, `status` and `message`, each when it applies. Under `--top`, selected files carry every scope, ok ones included.
 
 ## GitHub Actions
@@ -78,10 +77,10 @@ The composite action installs and verifies the release binary, then annotates ov
   with: { paths: src/, args: --top 10 }
 ```
 
-`violations` counts files over, `args` passes flags through, `version` pins the binary under `@main` or a SHA ref, and `working-directory` sets where it runs.
+The `paths` input is one path to scan, `violations` counts files over, `args` passes flags through (never `--format`, `-q` or `--quiet`), `version` pins the binary under `@main` or a SHA ref, and `working-directory` sets where it runs.
 
 ## Check a buffer
 
-For a buffer that is not on disk, call `linecop::check_content(path, source, &config, language, baseline)`. It returns the same report as `run` and never reads the path, so an editor can check unsaved text; `language` overrides the extension or shebang when the path names none.
+For a buffer that is not on disk, call `linecop::check_content(path, source, &config, language, baseline)`. It returns a `CheckReport` with the same gauges that `run` checks and prints, and never reads the path, so an editor can check unsaved text; `language` overrides the extension or shebang when the path names none.
 
 Never parse the text output.

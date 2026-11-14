@@ -87,8 +87,11 @@ warnings, and writes a step summary.
   [Output], [Description], ..output-rows,
 )
 
-It exits #code("1") on a violation, #code("2") on failure, and fails on
-Windows with a WSL hint.
+The install step exits #code("1") for an unsupported platform or architecture,
+a missing or invalid release tag, or a failed download or checksum. The check
+step exits #code("2") when linecop cannot run, and otherwise passes linecop's
+status through: #code("1") when a file is at or above the baseline,
+#code("0") when none is. Windows runners fail with a WSL hint.
 
 = Usage
 
@@ -153,8 +156,12 @@ the file, and bad values exit #code("2").
 #table(
   columns: (auto, 1fr),
   [Code], [Meaning],
-  [#code("0")], [No file exceeds its limit],
-  [#code("1")], [Violations found; the codebase needs attention],
+  [#code("0")],
+  [No file is at or above the baseline. With the default #code("100"), no file is over its cap],
+
+  [#code("1")],
+  [At least one file is at or above the baseline. With the default #code("100"), at least one file is over its cap],
+
   [#code("2")],
   [Operational error; the check never ran. Malformed or unreadable config, unknown language, invalid pattern, missing scan path, I/O failure or bad CLI arguments],
 )
@@ -173,8 +180,9 @@ code, #code("--format paths") is rejected, and JSON adds a #code("status").
 
 = Library
 
-#code("run") checks a path, #code("explain") renders one file's caps, and
-#code("check_content") checks a buffer. The stable API is those,
+#code("run") checks a path and returns #code("Result<bool>"), #code("explain")
+renders one file's caps, and #code("check_content") checks a buffer and returns
+#code("Result<CheckReport>"). The stable API is those,
 #code("config"), #code("CheckReport"), #code("FileReport"), #code("Gauge"),
 #code("ScopeGauge"), #code("Format") and #code("report::print"). Run
 #code("cargo doc --open") for the rest; the #www-link("library")[library page]
