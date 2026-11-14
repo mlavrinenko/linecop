@@ -2,8 +2,8 @@
 // page of the manual, with the same masthead and a rail that names the rest
 // of the routes.
 #import "/templates/tola.typ": wrap-page
-#import "/utils/routes.typ": routes, href, site-url
-#import "/utils/site.typ": version, rail, rail-toggle, page-nav
+#import "/utils/routes.typ": href, routes, site-url
+#import "/utils/site.typ": page-nav, rail, rail-toggle, version
 
 #let _nav = (
   ("usage", "Manual"),
@@ -18,10 +18,12 @@
 )
 
 #let page = wrap-page(
-  head: (m) => {
+  head: m => {
     let route = m.at("route", default: "index")
     let is-index = route == "index"
-    let title = if is-index { "linecop: file size control" } else { m.at("title") + " · linecop" }
+    let title = if is-index { "linecop: file size control" } else {
+      m.at("title") + " · linecop"
+    }
     html.elem("meta", attrs: (charset: "utf-8"))
     html.elem("meta", attrs: (
       name: "viewport",
@@ -35,15 +37,31 @@
         name: "description",
         content: m.at("summary"),
       ))
-      html.elem("meta", attrs: (property: "og:description", content: m.at("summary")))
+      html.elem("meta", attrs: (
+        property: "og:description",
+        content: m.at("summary"),
+      ))
     }
     html.elem("meta", attrs: (property: "og:title", content: title))
     html.elem("meta", attrs: (property: "og:type", content: "website"))
     html.elem("meta", attrs: (property: "og:site_name", content: "linecop"))
-    html.elem("meta", attrs: (property: "og:url", content: site-url + routes.at(route)))
-    html.elem("link", attrs: ("rel": "canonical", "href": site-url + routes.at(route)))
-    html.elem("link", attrs: ("rel": "icon", "href": "/assets/images/logo.svg", "type": "image/svg+xml"))
-    html.elem("link", attrs: ("rel": "stylesheet", "href": "/assets/styles/site.css"))
+    html.elem("meta", attrs: (
+      property: "og:url",
+      content: site-url + routes.at(route),
+    ))
+    html.elem("link", attrs: (
+      "rel": "canonical",
+      "href": site-url + routes.at(route),
+    ))
+    html.elem("link", attrs: (
+      "rel": "icon",
+      "href": "/assets/images/logo.svg",
+      "type": "image/svg+xml",
+    ))
+    html.elem("link", attrs: (
+      "rel": "stylesheet",
+      "href": "/assets/styles/site.css",
+    ))
   },
   view: (body, m) => {
     let route = m.at("route", default: "index")
@@ -54,7 +72,13 @@
         #html.elem("div", attrs: (class: "masthead-inner"))[
           #html.elem("div", attrs: (class: "brand"))[
             #html.elem("a", attrs: (class: "brand-link", href: href("index")))[
-              #html.elem("img", attrs: (class: "brand-mark", src: "/assets/images/logo.svg", alt: "", width: "32", height: "32"))
+              #html.elem("img", attrs: (
+                class: "brand-mark",
+                src: "/assets/images/logo.svg",
+                alt: "",
+                width: "32",
+                height: "32",
+              ))
               #html.elem("span", attrs: (class: "brand-name"))[linecop]
             ]
             #html.elem("span", attrs: (class: "brand-note"))[file size control]
@@ -63,7 +87,9 @@
             #for (key, text) in _nav {
               html.elem("a", attrs: (href: href(key)))[#text]
             }
-            #html.elem("a", attrs: (href: "https://github.com/mlavrinenko/linecop"))[GitHub]
+            #html.elem("a", attrs: (
+              href: "https://github.com/mlavrinenko/linecop",
+            ))[GitHub]
             #html.elem("span", attrs: (class: "version-tag"))[v#version]
           ]
         ]
@@ -91,8 +117,8 @@
                 ]
                 #rail-toggle(route)
                 #show heading.where(level: 1): it => html.elem("h2")[#it.body]
-                #show heading.where(level: 2): it => html.elem("h3")[#it.body]
-                #show heading.where(level: 3): it => html.elem("h4")[#it.body]
+                #show heading.where(level: 2): it => html.elem("h2")[#it.body]
+                #show heading.where(level: 3): it => html.elem("h3")[#it.body]
                 #body
                 #page-nav(route)
               ]
@@ -103,14 +129,24 @@
       #html.elem("footer", attrs: (class: "foot"))[
         #html.elem("div", attrs: (class: "foot-inner"))[
           #html.elem("div")[
-            #html.elem("a", attrs: (class: "foot-brand", href: href("index")))[linecop]
-            #html.elem("p")[Patrols your code base to enforce line count limits.]
+            #html.elem("a", attrs: (
+              class: "foot-brand",
+              href: href("index"),
+            ))[linecop]
+            #html.elem(
+              "p",
+            )[Patrols your code base to enforce line count limits.]
           ]
-          #html.elem("nav", attrs: (class: "foot-links", "aria-label": "Footer"))[
+          #html.elem("nav", attrs: (
+            class: "foot-links",
+            "aria-label": "Footer",
+          ))[
             #for (key, text) in _footer-nav {
               html.elem("a", attrs: (href: href(key)))[#text]
             }
-            #html.elem("a", attrs: (href: "https://github.com/mlavrinenko/linecop"))[GitHub]
+            #html.elem("a", attrs: (
+              href: "https://github.com/mlavrinenko/linecop",
+            ))[GitHub]
           ]
         ]
         #html.elem("div", attrs: (class: "foot-bottom"))[

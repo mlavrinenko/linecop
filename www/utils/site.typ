@@ -180,7 +180,7 @@
   let over = scan.filter(file => file.at("status") == "over").len()
   let near = scan.filter(file => file.at("status") == "near").len()
   let exit-code = if over > 0 { "1" } else { "0" }
-  let docket-id = "No. 0001 / v" + version
+  let docket-id = "v" + version
   let summary-over = str(over) + " over"
   let summary-files = str(scan.len()) + " files / " + str(near) + " near"
   let stamp-text = str(over) + " over"
@@ -227,8 +227,10 @@
   #for (key, desc) in entries {
     html.elem("li")[
       #html.elem("a", attrs: (href: href(key)))[
-        #html.elem("span", attrs: (class: "title"))[#label(key)]
-        #html.elem("span", attrs: (class: "desc"))[#desc]
+        #html.elem("span", attrs: (class: "index-copy"))[
+          #html.elem("span", attrs: (class: "title"))[#label(key)]
+          #html.elem("span", attrs: (class: "desc"))[#desc]
+        ]
         #html.elem("span", attrs: (class: "arrow"))[->]
       ]
     ]
