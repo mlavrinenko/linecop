@@ -89,27 +89,28 @@ impl FromStr for Limit {
     }
 }
 
-/// Top-level configuration; load it or start from [`Config::fallback`].
+/// The linecop configuration, format version 1.
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 #[non_exhaustive]
 pub struct Config {
     /// The config format version; must be `1`.
+    #[schemars(extend("const" = 1))]
     pub version: u8,
-    /// What to count: "total" (default), "code", "code-comments".
+    /// What the file gauge counts: `total` (default), `code` or `code-comments`.
     #[serde(default)]
     pub count: Count,
-    /// The cap set every file starts from; omitted keeps `{file: 500}`,
-    /// `false` starts empty and a map replaces it.
+    /// The base cap set. Omitted keeps `{file: 500}`; `false` starts empty, a map replaces it.
     #[serde(default = "default_base")]
     pub default: CapSet,
-    /// Named partial cap sets a rule may apply.
+    /// Named partial cap sets a rule may apply; each value is a cap set, never `false`.
     #[serde(default)]
+    #[schemars(schema_with = "restriction::schema")]
     pub restrictions: BTreeMap<String, Restriction>,
-    /// Named lists of file selectors a `where` expression may use.
+    /// Named lists of selectors a `where` expression may use; `path` and `language` are AND.
     #[serde(default)]
     pub groups: BTreeMap<String, Group>,
-    /// Ordered rules; every match overlays its restrictions.
+    /// Ordered rules; every match overlays its restrictions, and `ignore` stops the file.
     #[serde(default)]
     pub rules: Vec<Rule>,
     /// Measure definitions; the built-ins are `comment-block` and `comment-lines`.
@@ -378,7 +379,6 @@ fn validate_message(message: &str, location: &str) -> Result<()> {
 }
 
 /// The language for `source`: explicit name, path extension or shebang.
-/// # Errors
 /// Fails on an unknown name, or when nothing names a language.
 pub(crate) fn language_for(
     path: &Path,

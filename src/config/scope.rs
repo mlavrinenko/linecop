@@ -84,12 +84,15 @@ impl JsonSchema for Gap {
 
     fn json_schema(_generator: &mut SchemaGenerator) -> Schema {
         serde_json::json!({
+            "description": "`any`, or the number of blank lines allowed inside a comment block.",
             "oneOf": [
                 {
+                    "description": "No upper bound.",
                     "type": "string",
                     "const": "any"
                 },
                 {
+                    "description": "At most this many blank lines.",
                     "type": "integer",
                     "format": "uint64",
                     "minimum": 0
@@ -101,20 +104,25 @@ impl JsonSchema for Gap {
     }
 }
 
-/// A `scopes` entry: an unset key keeps the built-in scope's value.
+/// A measure definition. `comment-block` and `comment-lines` are built in and
+/// tuning them overrides their values; any other name is a custom measure.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Scope {
-    /// What to select; required for a custom scope.
+    /// What to select: `comment-block` reports one gauge per block, and
+    /// `comment-lines` one per file. Required for a custom scope.
     #[serde(default)]
     pub select: Option<Select>,
-    /// Count only comment nodes whose text contains this literal substring.
+    /// Count only comment nodes whose text contains this literal, case-sensitive
+    /// substring.
     #[serde(default)]
     pub contains: Option<String>,
-    /// Blank lines allowed between merged comment nodes. Block scopes only.
+    /// Blank lines allowed between merged comment nodes: `any` (default) or a
+    /// count. `comment-block` only.
     #[serde(default)]
     pub gap: Option<Gap>,
     /// Message reported when the scope breaches; required for a custom scope.
+    /// A cap's own `message` wins over it.
     #[serde(default)]
     pub message: Option<String>,
 }

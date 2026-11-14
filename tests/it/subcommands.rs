@@ -5,13 +5,37 @@ use predicates::prelude::predicate;
 
 #[test]
 fn schema_subcommand_outputs_json_schema() {
-    linecop()
-        .arg("schema")
-        .assert()
-        .success()
-        .stdout(predicate::str::contains("\"$schema\""))
-        .stdout(predicate::str::contains("\"version\""))
-        .stdout(predicate::str::contains("\"default\""));
+    let assert = linecop().arg("schema").assert().success();
+    let value: serde_json::Value =
+        serde_json::from_slice(&assert.get_output().stdout).expect("schema json");
+    let properties = value.get("properties").expect("properties");
+    for name in [
+        "version",
+        "count",
+        "default",
+        "restrictions",
+        "groups",
+        "rules",
+        "scopes",
+        "root",
+        "hidden",
+    ] {
+        assert!(properties.get(name).is_some(), "{name} property");
+    }
+    for name in ["limits", "overrides", "count_mode", "include_hidden"] {
+        assert!(properties.get(name).is_none(), "{name} is gone");
+    }
+    assert_eq!(
+        properties
+            .pointer("/version/const")
+            .and_then(serde_json::Value::as_u64),
+        Some(1)
+    );
+    let where_description = value
+        .pointer("/$defs/Rule/properties/where/description")
+        .and_then(serde_json::Value::as_str)
+        .expect("where description");
+    assert!(where_description.contains("languages."));
 }
 
 #[test]
@@ -57,8 +81,13 @@ fn init_creates_config_file_with_schema() {
     assert!(config_path.exists());
     let contents = std::fs::read_to_string(&config_path).expect("read");
     assert!(contents.starts_with("# yaml-language-server: $schema=https://"));
-    assert!(contents.contains("version: 1"));
-    assert!(contents.contains("default: 500"));
+    let config: linecop::config::Config = serde_yml::from_str(&contents).expect("parse starter");
+    linecop::config::validate(&config).expect("valid starter");
+    assert_eq!(config.version, 1);
+    assert!(matches!(
+        config.default.get("file"),
+        Some(linecop::config::CapValue::Limited(cap)) if cap.lines == Some(500)
+    ));
 }
 
 #[test]

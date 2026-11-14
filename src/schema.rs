@@ -100,6 +100,85 @@ mod tests {
     }
 
     #[test]
+    fn schema_pins_version_one() {
+        let value = parsed();
+        let version = value
+            .pointer("/properties/version/const")
+            .and_then(serde_json::Value::as_u64);
+        assert_eq!(version, Some(1));
+    }
+
+    #[test]
+    fn every_section_is_described() {
+        let value = parsed();
+        let props = value.get("properties").expect("properties");
+        for name in [
+            "version",
+            "count",
+            "default",
+            "restrictions",
+            "groups",
+            "rules",
+            "scopes",
+            "root",
+            "hidden",
+        ] {
+            let description = props
+                .get(name)
+                .and_then(|property| property.get("description"))
+                .and_then(serde_json::Value::as_str);
+            assert!(description.is_some_and(|text| !text.is_empty()), "{name}");
+        }
+    }
+
+    #[test]
+    fn schema_describes_false_caps_and_messages() {
+        let value = parsed();
+        let cap = value
+            .pointer("/properties/default/oneOf/2/additionalProperties")
+            .expect("cap value schema");
+        let disabled = cap
+            .pointer("/oneOf/0/const")
+            .and_then(serde_json::Value::as_bool);
+        assert_eq!(disabled, Some(false));
+        let description = cap.get("description").and_then(serde_json::Value::as_str);
+        assert!(description.is_some_and(|text| text.contains("false")));
+        let message = value
+            .pointer(
+                "/properties/default/oneOf/2/additionalProperties/oneOf/1/oneOf/1/properties/message",
+            )
+            .expect("message property");
+        assert!(message.get("description").is_some());
+    }
+
+    #[test]
+    fn schema_describes_the_where_expression() {
+        let value = parsed();
+        let description = value
+            .pointer("/$defs/Rule/properties/where/description")
+            .and_then(serde_json::Value::as_str)
+            .expect("where description");
+        for part in ["group", "languages.", "&&", "||", "!"] {
+            assert!(description.contains(part), "{part} in {description}");
+        }
+    }
+
+    #[test]
+    fn a_restriction_is_never_false() {
+        let value = parsed();
+        let variants = value
+            .pointer("/properties/restrictions/oneOf")
+            .and_then(serde_json::Value::as_array)
+            .expect("restriction variants");
+        assert_eq!(variants.len(), 2);
+        assert!(
+            variants
+                .iter()
+                .all(|variant| variant.get("const") != Some(&serde_json::Value::Bool(false)))
+        );
+    }
+
+    #[test]
     fn committed_schema_is_in_sync() {
         let generated = generate().expect("generate");
         let committed =

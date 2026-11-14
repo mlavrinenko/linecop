@@ -15,10 +15,12 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 #[derive(Debug, Clone, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Rule {
-    /// A boolean selector over group names and `languages.<name>`.
+    /// A boolean expression over group names and `languages.<name>`, using
+    /// `&&`, `||`, `!` and parentheses.
     #[serde(rename = "where")]
     pub r#where: String,
-    /// A restriction name, an array of names, or `ignore`.
+    /// A restriction name, an array of distinct restriction names, or `ignore`
+    /// to stop checking the file.
     pub apply: Apply,
 }
 
@@ -98,11 +100,14 @@ impl JsonSchema for Apply {
 
     fn json_schema(_generator: &mut SchemaGenerator) -> Schema {
         serde_json::json!({
+            "description": "A restriction name, an array of restriction names, or `ignore`.",
             "oneOf": [
                 {
+                    "description": "A restriction name, or `ignore` to stop checking the file.",
                     "type": "string"
                 },
                 {
+                    "description": "Restriction names overlaid in order.",
                     "type": "array",
                     "items": {
                         "type": "string"

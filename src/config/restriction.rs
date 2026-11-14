@@ -1,11 +1,36 @@
 //! `restrictions`: named partial cap sets a rule applies.
 
 use anyhow::{Result, bail};
+use schemars::{Schema, SchemaGenerator};
 
 use super::{CapSet, CapValue, Config, Select};
 
 /// A named restriction: a cap set the resolver overlays field by field.
 pub type Restriction = CapSet;
+
+/// The JSON Schema for `restrictions`: a scalar or a map, never `false`.
+pub(super) fn schema(generator: &mut SchemaGenerator) -> Schema {
+    let value = generator.subschema_for::<CapValue>();
+    serde_json::json!({
+        "description": "A named partial cap set a rule may apply; a restriction is never `false` itself.",
+        "oneOf": [
+            {
+                "description": "A line count for the `file` measure.",
+                "type": "integer",
+                "format": "uint64",
+                "minimum": 0
+            },
+            {
+                "description": "A map of measure names to caps; `false` disables one measure.",
+                "type": "object",
+                "additionalProperties": value.as_value().clone(),
+                "minProperties": 1
+            }
+        ]
+    })
+    .try_into()
+    .expect("valid restriction schema")
+}
 
 /// Validates one cap set.
 ///

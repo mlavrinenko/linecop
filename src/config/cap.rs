@@ -104,26 +104,32 @@ impl JsonSchema for Cap {
 
     fn json_schema(_generator: &mut SchemaGenerator) -> Schema {
         serde_json::json!({
+            "description": "One measure's cap: a line count, or a map with `lines`, `bytes` and an optional `message`.",
             "oneOf": [
                 {
+                    "description": "A line count, shorthand for `lines`.",
                     "type": "integer",
                     "format": "uint64",
                     "minimum": 0
                 },
                 {
+                    "description": "Line and/or byte counts, with an optional breach message.",
                     "type": "object",
                     "properties": {
                         "lines": {
+                            "description": "The line cap.",
                             "type": "integer",
                             "format": "uint64",
                             "minimum": 0
                         },
                         "bytes": {
+                            "description": "The byte cap.",
                             "type": "integer",
                             "format": "uint64",
                             "minimum": 0
                         },
                         "message": {
+                            "description": "The message reported when the cap breaches; a rule that changes a cap owns its message.",
                             "type": "string"
                         }
                     },
@@ -270,8 +276,10 @@ impl JsonSchema for CapValue {
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
         let cap = generator.subschema_for::<Cap>();
         serde_json::json!({
+            "description": "One measure's cap: `false` disables it, otherwise a line count or a `{lines, bytes, message}` map.",
             "oneOf": [
                 {
+                    "description": "The measure is not capped.",
                     "type": "boolean",
                     "const": false
                 },
@@ -423,17 +431,21 @@ impl JsonSchema for CapSet {
     fn json_schema(generator: &mut SchemaGenerator) -> Schema {
         let value = generator.subschema_for::<CapValue>();
         serde_json::json!({
+            "description": "Caps keyed by measure: `file`, the built-in comment measures or a custom scope. `false` stands for an empty set.",
             "oneOf": [
                 {
+                    "description": "The empty set.",
                     "type": "boolean",
                     "const": false
                 },
                 {
+                    "description": "A line count for `file`, shorthand for `{file: {lines: N}}`.",
                     "type": "integer",
                     "format": "uint64",
                     "minimum": 0
                 },
                 {
+                    "description": "A map of measure names to caps.",
                     "type": "object",
                     "additionalProperties": value.as_value().clone(),
                     "minProperties": 1

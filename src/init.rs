@@ -51,7 +51,7 @@ pub fn create(dir: &Path, schema: &SchemaMode) -> Result<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{SchemaMode, create};
+    use super::{STARTER_CONFIG, SchemaMode, create};
 
     #[test]
     fn creates_config_with_default_schema() {
@@ -62,8 +62,26 @@ mod tests {
         let contents = std::fs::read_to_string(dir.path().join(".linecop.yaml")).expect("read");
         assert!(contents.starts_with("# yaml-language-server: $schema=https://"));
         assert!(contents.contains(env!("CARGO_PKG_VERSION")));
-        assert!(contents.contains("version: 1"));
-        assert!(contents.contains("default: 500"));
+        assert!(contents.ends_with(STARTER_CONFIG));
+    }
+
+    #[test]
+    fn starter_is_the_minimal_v1_config() {
+        let config: crate::config::Config =
+            serde_yml::from_str(STARTER_CONFIG).expect("parse starter");
+        crate::config::validate(&config).expect("valid starter");
+        assert_eq!(config.version, 1);
+        assert_eq!(config.count, crate::config::Count::Total);
+        assert!(matches!(
+            config.default.get("file"),
+            Some(crate::config::CapValue::Limited(cap)) if cap.lines == Some(500)
+        ));
+        assert!(config.restrictions.is_empty());
+        assert!(config.groups.is_empty());
+        assert!(config.rules.is_empty());
+        assert!(config.scopes.is_empty());
+        assert!(config.root.is_none());
+        assert!(!config.hidden);
     }
 
     #[test]
@@ -83,7 +101,7 @@ mod tests {
 
         let contents = std::fs::read_to_string(dir.path().join(".linecop.yaml")).expect("read");
         assert!(!contents.contains("yaml-language-server"));
-        assert!(contents.starts_with("version: 1"));
+        assert_eq!(contents, STARTER_CONFIG);
     }
 
     #[test]

@@ -1,16 +1,16 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "Config",
-  "description": "Top-level configuration; load it or start from [`Config::fallback`].",
+  "description": "The linecop configuration, format version 1.",
   "type": "object",
   "properties": {
     "count": {
-      "description": "What to count: \"total\" (default), \"code\", \"code-comments\".",
+      "description": "What the file gauge counts: `total` (default), `code` or `code-comments`.",
       "$ref": "#/$defs/Count",
       "default": "total"
     },
     "default": {
-      "description": "The cap set every file starts from; omitted keeps `{file: 500}`,\n`false` starts empty and a map replaces it.",
+      "description": "The base cap set. Omitted keeps `{file: 500}`; `false` starts empty, a map replaces it.",
       "default": {
         "file": {
           "lines": 500
@@ -18,43 +18,54 @@
       },
       "oneOf": [
         {
+          "description": "The empty set.",
           "type": "boolean",
           "const": false
         },
         {
+          "description": "A line count for `file`, shorthand for `{file: {lines: N}}`.",
           "type": "integer",
           "format": "uint64",
           "minimum": 0
         },
         {
+          "description": "A map of measure names to caps.",
           "type": "object",
           "additionalProperties": {
+            "description": "One measure's cap: `false` disables it, otherwise a line count or a `{lines, bytes, message}` map.",
             "oneOf": [
               {
+                "description": "The measure is not capped.",
                 "type": "boolean",
                 "const": false
               },
               {
+                "description": "One measure's cap: a line count, or a map with `lines`, `bytes` and an optional `message`.",
                 "oneOf": [
                   {
+                    "description": "A line count, shorthand for `lines`.",
                     "type": "integer",
                     "format": "uint64",
                     "minimum": 0
                   },
                   {
+                    "description": "Line and/or byte counts, with an optional breach message.",
                     "type": "object",
                     "properties": {
                       "bytes": {
+                        "description": "The byte cap.",
                         "type": "integer",
                         "format": "uint64",
                         "minimum": 0
                       },
                       "lines": {
+                        "description": "The line cap.",
                         "type": "integer",
                         "format": "uint64",
                         "minimum": 0
                       },
                       "message": {
+                        "description": "The message reported when the cap breaches; a rule that changes a cap owns its message.",
                         "type": "string"
                       }
                     },
@@ -70,7 +81,7 @@
       ]
     },
     "groups": {
-      "description": "Named lists of file selectors a `where` expression may use.",
+      "description": "Named lists of selectors a `where` expression may use; `path` and `language` are AND.",
       "type": "object",
       "additionalProperties": {
         "type": "array",
@@ -86,63 +97,66 @@
       "default": false
     },
     "restrictions": {
-      "description": "Named partial cap sets a rule may apply.",
-      "type": "object",
-      "additionalProperties": {
-        "oneOf": [
-          {
-            "type": "boolean",
-            "const": false
-          },
-          {
-            "type": "integer",
-            "format": "uint64",
-            "minimum": 0
-          },
-          {
-            "type": "object",
-            "additionalProperties": {
-              "oneOf": [
-                {
-                  "type": "boolean",
-                  "const": false
-                },
-                {
-                  "oneOf": [
-                    {
-                      "type": "integer",
-                      "format": "uint64",
-                      "minimum": 0
-                    },
-                    {
-                      "type": "object",
-                      "properties": {
-                        "bytes": {
-                          "type": "integer",
-                          "format": "uint64",
-                          "minimum": 0
-                        },
-                        "lines": {
-                          "type": "integer",
-                          "format": "uint64",
-                          "minimum": 0
-                        },
-                        "message": {
-                          "type": "string"
-                        }
+      "description": "Named partial cap sets a rule may apply; each value is a cap set, never `false`.",
+      "default": {},
+      "oneOf": [
+        {
+          "description": "A line count for the `file` measure.",
+          "type": "integer",
+          "format": "uint64",
+          "minimum": 0
+        },
+        {
+          "description": "A map of measure names to caps; `false` disables one measure.",
+          "type": "object",
+          "additionalProperties": {
+            "description": "One measure's cap: `false` disables it, otherwise a line count or a `{lines, bytes, message}` map.",
+            "oneOf": [
+              {
+                "description": "The measure is not capped.",
+                "type": "boolean",
+                "const": false
+              },
+              {
+                "description": "One measure's cap: a line count, or a map with `lines`, `bytes` and an optional `message`.",
+                "oneOf": [
+                  {
+                    "description": "A line count, shorthand for `lines`.",
+                    "type": "integer",
+                    "format": "uint64",
+                    "minimum": 0
+                  },
+                  {
+                    "description": "Line and/or byte counts, with an optional breach message.",
+                    "type": "object",
+                    "properties": {
+                      "bytes": {
+                        "description": "The byte cap.",
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
                       },
-                      "additionalProperties": false,
-                      "minProperties": 1
-                    }
-                  ]
-                }
-              ]
-            },
-            "minProperties": 1
-          }
-        ]
-      },
-      "default": {}
+                      "lines": {
+                        "description": "The line cap.",
+                        "type": "integer",
+                        "format": "uint64",
+                        "minimum": 0
+                      },
+                      "message": {
+                        "description": "The message reported when the cap breaches; a rule that changes a cap owns its message.",
+                        "type": "string"
+                      }
+                    },
+                    "additionalProperties": false,
+                    "minProperties": 1
+                  }
+                ]
+              }
+            ]
+          },
+          "minProperties": 1
+        }
+      ]
     },
     "root": {
       "description": "The directory this config describes, relative to the config file.",
@@ -153,7 +167,7 @@
       "default": null
     },
     "rules": {
-      "description": "Ordered rules; every match overlays its restrictions.",
+      "description": "Ordered rules; every match overlays its restrictions, and `ignore` stops the file.",
       "type": "array",
       "default": [],
       "items": {
@@ -172,6 +186,7 @@
       "description": "The config format version; must be `1`.",
       "type": "integer",
       "format": "uint8",
+      "const": 1,
       "maximum": 255,
       "minimum": 0
     }
@@ -206,12 +221,14 @@
       "type": "object",
       "properties": {
         "apply": {
-          "description": "A restriction name, an array of names, or `ignore`.",
+          "description": "A restriction name, an array of distinct restriction names, or `ignore`\nto stop checking the file.",
           "oneOf": [
             {
+              "description": "A restriction name, or `ignore` to stop checking the file.",
               "type": "string"
             },
             {
+              "description": "Restriction names overlaid in order.",
               "type": "array",
               "items": {
                 "type": "string"
@@ -221,7 +238,7 @@
           ]
         },
         "where": {
-          "description": "A boolean selector over group names and `languages.<name>`.",
+          "description": "A boolean expression over group names and `languages.<name>`, using\n`&&`, `||`, `!` and parentheses.",
           "type": "string"
         }
       },
@@ -232,11 +249,11 @@
       ]
     },
     "Scope": {
-      "description": "A `scopes` entry: an unset key keeps the built-in scope's value.",
+      "description": "A measure definition. `comment-block` and `comment-lines` are built in and\ntuning them overrides their values; any other name is a custom measure.",
       "type": "object",
       "properties": {
         "contains": {
-          "description": "Count only comment nodes whose text contains this literal substring.",
+          "description": "Count only comment nodes whose text contains this literal, case-sensitive\nsubstring.",
           "type": [
             "string",
             "null"
@@ -244,15 +261,18 @@
           "default": null
         },
         "gap": {
-          "description": "Blank lines allowed between merged comment nodes. Block scopes only.",
+          "description": "Blank lines allowed between merged comment nodes: `any` (default) or a\ncount. `comment-block` only.",
           "anyOf": [
             {
+              "description": "`any`, or the number of blank lines allowed inside a comment block.",
               "oneOf": [
                 {
+                  "description": "No upper bound.",
                   "type": "string",
                   "const": "any"
                 },
                 {
+                  "description": "At most this many blank lines.",
                   "type": "integer",
                   "format": "uint64",
                   "minimum": 0
@@ -266,7 +286,7 @@
           "default": null
         },
         "message": {
-          "description": "Message reported when the scope breaches; required for a custom scope.",
+          "description": "Message reported when the scope breaches; required for a custom scope.\nA cap's own `message` wins over it.",
           "type": [
             "string",
             "null"
@@ -274,7 +294,7 @@
           "default": null
         },
         "select": {
-          "description": "What to select; required for a custom scope.",
+          "description": "What to select: `comment-block` reports one gauge per block, and\n`comment-lines` one per file. Required for a custom scope.",
           "anyOf": [
             {
               "$ref": "#/$defs/Select"
@@ -304,7 +324,7 @@
       ]
     },
     "Selector": {
-      "description": "One file selector: `path` and `language` together are AND.",
+      "description": "One file selector. `path` and `language` in one selector are AND; entries in\na group are OR.",
       "type": "object",
       "properties": {
         "language": {

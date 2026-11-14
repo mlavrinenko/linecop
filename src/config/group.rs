@@ -12,7 +12,8 @@ use tokei::LanguageType;
 
 use super::compile_pattern;
 
-/// One file selector: `path` and `language` together are AND.
+/// One file selector. `path` and `language` in one selector are AND; entries in
+/// a group are OR.
 #[derive(Debug, Clone, Default, Deserialize, Serialize, JsonSchema)]
 #[serde(deny_unknown_fields)]
 pub struct Selector {
