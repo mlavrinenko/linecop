@@ -115,6 +115,19 @@ Generated files get `exclude`; hand-written ones that are honestly big get a
   `status` and `message`, each when it applies. Under `--top`, selected files
   carry every scope, ok ones included.
 
+## GitHub Actions
+
+The composite action installs and verifies the release binary, then annotates
+over rows as errors and near rows as warnings:
+
+```yaml
+- uses: mlavrinenko/linecop@v0.9.0
+  with: { paths: src/, args: --top 10 }
+```
+
+`violations` counts files over, `args` passes flags through, `version` pins the
+binary under `@main` or a SHA ref, and `working-directory` sets where it runs.
+
 ## Check a buffer
 
 For a buffer that is not on disk, call `linecop::check_content(path, source,

@@ -15,12 +15,18 @@ nix run github:mlavrinenko/linecop
 
 Prebuilt Linux and macOS binaries are on the [releases page](https://github.com/mlavrinenko/linecop/releases).
 
-## Quick start
+## GitHub Actions
 
-```bash
-linecop init        # creates .linecop.yaml with sensible defaults
-linecop             # scan current directory
+```yaml
+- uses: mlavrinenko/linecop@v0.9.0
+  with: { paths: src/, args: --top 10 }
 ```
+
+The composite action installs and verifies the release binary, runs `--format json`,
+annotates over rows as `::error` and near rows as `::warning`, and writes a step summary.
+Inputs are `paths` (default `.`), `args`, `version` (the tag; set it for `@main` and
+SHA pins) and `working-directory`; `violations` counts files over, and it exits `1`
+on a violation, `2` when it cannot run, and fails on Windows with a WSL hint.
 
 ## Usage
 
@@ -48,11 +54,10 @@ linecop explain <FILE> [OPTIONS]
 | `--color <auto\|always\|never>` | Control color output |
 | `--no-config-warning` | Suppress the warning when no config file is found |
 
-`init` writes a starter config, and `schema` prints the JSON Schema.
-
-`explain` prints the count mode, the `default`, each matching rule with the
-restriction it applies and the group selector that matched, then the final caps.
-Ignored and capless files say so; a missing or unscannable path exits `2`.
+`init` writes a starter config, `schema` prints the JSON Schema, and `explain`
+prints the count mode, the `default`, each matching rule with its restriction and
+the group selector that matched, then the final caps. Ignored and capless files
+say so; a missing or unscannable path exits `2`.
 
 ```text
 src/generated/big.rs  Rust
@@ -80,28 +85,21 @@ stops the file. Two bare limits, a language twice or a bad value exit `2`.
 ```bash
 linecop --baseline 90                 # warn at 90% of every cap
 linecop --baseline 90 --top 10        # the ten closest files, worst first
-linecop --limit 300 src/              # one-off cap over the config
-linecop --limit 500 --limit Rust=300 src/
 linecop --ignore 'vendor/**' --count code src/
 linecop --baseline 90 --format paths | ejectest apply src/ --files-from -
-linecop --hidden                      # include dot-directories
 linecop schema > linecop-schema.json  # JSON Schema for editors
 ```
 
-`--top` ranks capped files by worst gauge ratio, overage and path, one row
-each. `---` marks over the limit and `~~~` near it; `--baseline` sets the exit
-code, and `--format paths` is rejected.
-
-JSON output carries `path`, `language`, each file gauge with its limit and baseline, the `scopes` array, and a `status` on the file and each scope.
+`--top` ranks capped files by worst gauge, overage and path; `---` marks over,
+`~~~` near, `--baseline` sets the exit code, and `--format paths` is rejected.
+JSON carries each file gauge and baseline, the `scopes` array, and a `status`.
 
 ## Library
 
-`run` checks a path, `explain` renders one file's resolved caps, and
-`check_content` checks a buffer that is not on disk; the path selects rules but
-is never read, and `language` overrides extension or shebang detection. The
-stable API is those three, the `config` model, `CheckReport`, `Gauge`,
-`ScopeGauge`, `Format` and `report::print`; `cargo doc --open` has the full
-reference. `comment` and `counter` are internal.
+`run` checks a path, `explain` renders one file's caps, and `check_content`
+checks a buffer without reading it; `language` overrides detection. The stable
+API is those three, the `config` model, `CheckReport`, `FileReport`, `Gauge`,
+`ScopeGauge`, `Format` and `report::print`; `cargo doc --open` has the rest.
 
 ```rust
 let report = linecop::check_content(path, source, &config, None, 100)?;
@@ -109,9 +107,8 @@ let report = linecop::check_content(path, source, &config, None, 100)?;
 
 ## Configuration
 
-Create a `.linecop.yaml` in your project root; linecop walks up to the nearest
-one, else `.config/linecop.yaml`, stopping at the repository root or outside one.
-`--config-search root` walks on to `/`; `--config` skips the search.
+linecop reads the nearest `.linecop.yaml` or `.config/linecop.yaml`, walking up
+to the repository root; `--config-search root` goes to `/`, `--config` skips it.
 
 ```yaml
 limits:
@@ -143,10 +140,13 @@ Language names follow [tokei](https://github.com/XAMPPRocky/tokei#supported-lang
 A scalar `limits` value caps `file`; a map caps `file`, `comment` (one block)
 and `comments` (every comment line). Caps are lines or `{ lines, bytes }`.
 
-A cap's one-line `message` prints once per measure per file on over and near rows; the cap wins, then `scopes.<measure>.message`, then the built-in sentence, and `scopes.file.message` is the file cap's fallback.
-
-`comment` and `comments` exist without a `scopes` key, and `scopes` tunes them. `gap` allows blank lines inside one block (default `any`, `0` splits at a blank line), and a block breach names its range, e.g. `--- src/lib.rs:40-52: comment 13 lines (limit: 12, +1 over; split that comment)`.
-`comment` needs a language in the comment-cap table (`JSON` and `Markdown` fail); `comments` rejects a literate language; both exit `2`.
+A cap's one-line `message` prints once per measure per file, the cap beating
+`scopes.<measure>.message` and the built-in sentence; `scopes.file.message` is
+the file cap's fallback. `gap` allows blank lines inside a block (default
+`any`, `0` splits), and a breach names its range, e.g. `--- src/lib.rs:40-52:
+comment 13 lines (limit: 12, +1 over; split that comment)`. `comment` needs a
+comment-cap language (`JSON` and `Markdown` fail), `comments` rejects a literate
+one, and both exit `2`.
 
 `scopes.<name>` defines a custom measure with `select: comment-block` (one gauge per block) or `comment-lines` (one per file), an optional case-sensitive `contains`, `gap` for blocks and a required `message`; an unknown name is an error.
 
@@ -169,23 +169,22 @@ An override pattern is a `.gitignore` line read from `root`, so it matches where
 | `vendor/` | every file under any `vendor` directory |
 
 The first match wins; `!` negation is not supported, so order the overrides.
-
-An override sets `file`, `comment` or `comments`; `limit` and `max_bytes` alias `file.lines` and `file.bytes`, setting both spellings is an error, and unset fields keep the language's cap.
-
-A line limit does not bound paragraphs, so `file.bytes` caps size too: `CONTRIBUTING.md: 31204 bytes (max_bytes: 14000, +17204 over)`.
+An override sets `file`, `comment` or `comments`; `limit` and `max_bytes` alias
+`file.lines` and `file.bytes`, setting both spellings is an error, and unset
+fields keep the language's cap. A line limit does not bound paragraphs, so
+`file.bytes` caps size too: `CONTRIBUTING.md: 31204 bytes (max_bytes: 14000,
++17204 over)`.
 
 ### Config in `.config/`
 
-Point `root` at the repo, a path from the config's directory; override patterns and a bare `linecop` follow it.
+`root` names the tree the config describes, from the config's directory;
+patterns and a bare `linecop` follow it, and dot-paths need `--hidden`.
 
 ```yaml
-# .config/linecop.yaml
 root: ..
 limits: { Markdown: 200 }
 overrides: [{ pattern: "CHANGELOG.md", exclude: true }]
 ```
-
-Dot-prefixed paths need `include_hidden: true` or `--hidden`; VCS and gitignored paths stay out.
 
 ## Agent skill
 

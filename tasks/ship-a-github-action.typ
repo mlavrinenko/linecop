@@ -3,7 +3,7 @@
 #show: task.with(
   title: "Ship a GitHub Action",
   kind: "feat",
-  status: wip(2026, 11, 14),
+  status: done(2026, 11, 14),
   difficulty: 4,
   tags: ("ci", "stateless", "no-test"),
   links: depends-on("add-a-top-flag-to-show-the-n-closest-files.typ")

@@ -10,27 +10,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 ### Added
 
 - `explain FILE` prints the count mode, `default`, each matching rule with its
-  selector and caps, and the final caps; CLI `--limit`/`--ignore` rules show in
-  the chain. An ignored or capless file says so; a missing or unscannable path
-  exits `2`
-- `--top N` prints the N files with the least headroom, one row each for the
-  worst gauge, sorted by ratio, overage and path. `---` marks over the limit,
-  `~~~` near it; `--baseline` sets the exit code, and JSON carries every gauge
-  and a `status`
-- CLI limit overrides. `--limit [LANG=]LINES` appends a rule after the config's,
-  bare for every file and `LANG=` for one language; a bare limit lands before
-  every named one whatever the flag order, and a config `ignore` still stops the
-  file. `--ignore PATTERN` appends a gitignore-style rule, `--count` overrides
-  the mode, `--no-config` starts at 500 without the warning, and `--config -`
-  reads stdin rooted at the working directory. Two bare values, a language
-  twice, a bad number or a bad pattern exit `2`
+  selector and caps, and the final caps, including CLI `--limit`/`--ignore`
+  rules; ignored and capless files say so, and a bad path exits `2`
+- `--top N` prints the N files with the least headroom, one row each, sorted by
+  ratio, overage and path. `---` marks over, `~~~` near; `--baseline` sets the
+  exit code, and JSON carries every gauge and a `status`
+- CLI limit overrides. `--limit [LANG=]LINES` appends a rule, bare for every
+  file or `LANG=` for one language, with a bare limit landing before named ones
+  whatever the flag order; `--ignore PATTERN` appends a gitignore rule,
+  `--count` overrides the mode, `--no-config` starts at 500 without the warning,
+  and `--config -` reads stdin rooted at the working directory. Two bare values,
+  a language twice, a bad number or pattern exit `2`
 - Scoped caps in `limits` and `overrides`. `limits` takes a scalar (the `file`
   cap) or a `{ file, comment, comments }` map, each cap a line count or
   `{ lines, bytes }`; `comments` takes lines only. `comment` caps one block and
-  reports its range; `comments` caps every comment line from tokei's count,
-  independent of `count_mode`. `scopes` tunes the built-ins and defines custom
-  ones. An override's unset fields fall back to the language's cap, and
-  `limit`/`max_bytes` remain aliases
+  reports its range, `comments` every comment line from tokei, independent of
+  `count_mode`. An override's unset fields fall back to the language's cap
 - Custom scopes. `scopes.<name>` defines a measure with `select: comment-block`
   or `comment-lines`, an optional case-sensitive `contains`, `gap` for blocks
   and a required `message`. A `default`, restriction or rule names it like a
@@ -41,6 +36,10 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   `scopes.<measure>.message`, which beats the built-in sentence; a later rule
   drops an unset message instead of inheriting a broader one, and
   `scopes.file.message` is the file cap's fallback
+- A composite GitHub Action installs the matching release binary on Linux and
+  macOS, verifies its `sha256`, annotates over rows as errors and near rows as
+  warnings, writes a step summary, and exposes the `violations` output. Release
+  assets now ship a `sha256` file each
 - `check_content`, a library entry point for an in-memory buffer with an
   explicit or detected language and no filesystem read
 
