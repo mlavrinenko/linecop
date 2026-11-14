@@ -5,7 +5,7 @@
   kind: "milestone",
   difficulty: 7,
   tags: ("config", "stateless"),
-  status: proposed(2026, 11, 13),
+  status: done(2026, 11, 14),
 )
 
 = AS-IS
