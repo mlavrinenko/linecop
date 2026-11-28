@@ -18,7 +18,7 @@ Prebuilt binaries for `x86_64-unknown-linux-gnu`, `aarch64-unknown-linux-gnu`, `
 ## GitHub actions
 
 ```yaml
-- uses: mlavrinenko/linecop@v0.9.0
+- uses: mlavrinenko/linecop@v0.9.1
   with: { paths: src/, args: --top 10 }
 ```
 
