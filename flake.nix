@@ -1,72 +1,62 @@
 {
+  # Only what `packages.default` builds from. The dev shell's inputs sit in
+  # nix/dev/flake.nix, so a flake that takes linecop as an input locks these
+  # and nothing else.
   inputs = {
-    flake-utils.url = "github:numtide/flake-utils";
+    flake-parts = {
+      url = "github:hercules-ci/flake-parts";
+      inputs.nixpkgs-lib.follows = "nixpkgs";
+    };
     naersk = {
       url = "github:nix-community/naersk";
       inputs.nixpkgs.follows = "nixpkgs";
+      # naersk's own toolchain option, unused here: the build takes nixpkgs'
+      # rustc and cargo.
+      inputs.fenix.follows = "";
     };
     nixpkgs.url = "github:NixOS/nixpkgs/nixpkgs-unstable";
-    # Typst-native static site generator that builds the docs under www/.
-    tola.url = "github:tola-rs/tola-ssg/v0.7.1";
   };
 
   outputs =
-    {
-      flake-utils,
-      naersk,
-      nixpkgs,
-      tola,
-      ...
-    }:
-    flake-utils.lib.eachDefaultSystem (
-      system:
-      let
-        pkgs = (import nixpkgs) {
-          inherit system;
-        };
+    inputs@{ flake-parts, ... }:
+    flake-parts.lib.mkFlake { inherit inputs; } {
+      imports = [ flake-parts.flakeModules.partitions ];
 
-        naersk' = pkgs.callPackage naersk { };
-      in
-      {
-        # For `nix build` & `nix run`:
-        packages.default = naersk'.buildPackage {
-          src = ./.;
-        };
+      systems = [
+        "aarch64-darwin"
+        "aarch64-linux"
+        "x86_64-darwin"
+        "x86_64-linux"
+      ];
 
-        # For `nix develop`:
-        devShells.default = pkgs.mkShell {
-          nativeBuildInputs = with pkgs; [
-            rustc
-            cargo
-            cargo-tarpaulin
-            clippy
-            rustfmt
-            just
-            worktrunk
-            nixd
-            rust-analyzer
-            tokei
-            jq
-            yq
-            yamllint
-            # typst builds the site through tola and renders the Markdown
-            # copies through tinymist's bundled typlite; typstyle formats
-            # the Typst sources.
-            typst
-            typstyle
-            tinymist
-            tola.packages.${system}.default
-            # `docs::build` indexes the site with pagefind after tola;
-            # www/templates/layout.typ loads the bundle at runtime.
-            pagefind
-            # The prose gate: Vale reads .typ through typst2vast. Neither
-            # package is in the pinned nixpkgs, so the shell builds both.
-            (pkgs.callPackage ./nix/vale.nix {
-              buildGoModule = pkgs.buildGoModule.override { go = pkgs.go_1_26; };
-            })
-            (pkgs.callPackage ./nix/typst2vast.nix { })
-          ];
+      # `nix develop` loads the dev partition, and with it nix/dev's inputs;
+      # `nix build` and `nix run` never do.
+      partitionedAttrs.devShells = "dev";
+      partitions.dev = {
+        extraInputsFlake = ./nix/dev;
+        module = ./nix/dev/shell.nix;
+      };
+
+      perSystem =
+        { lib, pkgs, ... }:
+        let
+          naersk' = pkgs.callPackage inputs.naersk { };
+          # The Cargo build reads the manifests and the crate sources. Tests,
+          # docs, the site, tasks and examples are not build inputs.
+          src = lib.fileset.toSource {
+            root = ./.;
+            fileset = lib.fileset.unions [
+              ./Cargo.lock
+              ./Cargo.toml
+              ./src
+            ];
+          };
+        in
+        {
+          # For `nix build` & `nix run`:
+          packages.default = naersk'.buildPackage {
+            inherit src;
+          };
         };
-      }
-    );
+    };
 }

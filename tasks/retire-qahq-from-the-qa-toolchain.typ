@@ -6,7 +6,7 @@
   difficulty: 3,
   tags: ("ci", "stateless"),
   x-kind: "dev",
-  status: proposed(2026, 12, 17),
+  status: done(2026, 12, 17),
 )
 
 = AS-IS
